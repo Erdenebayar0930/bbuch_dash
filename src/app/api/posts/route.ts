@@ -2,7 +2,7 @@ import { and, desc, eq, lt, ne, or } from "drizzle-orm";
 import { NextResponse } from "next/server";
 
 import { badRequest, isAdminRole, requireActiveUser, requireAimag, serverError } from "@/lib/api/auth";
-import { RESTRICTED_BOARDS, TAGGABLE_BOARDS, isPostBoard, type PostBoard } from "@/data/postOptions";
+import { NO_REVIEW_BOARDS, RESTRICTED_BOARDS, TAGGABLE_BOARDS, isPostBoard, type PostBoard } from "@/data/postOptions";
 import { periodDate, postColumns, readPost, readPostRow } from "@/lib/api/postInput";
 import { canApprovePosts, notifyPostApprovers, readPostApprovers } from "@/lib/api/postReview";
 import { db } from "@/lib/db";
@@ -115,7 +115,9 @@ export async function POST(request: NextRequest) {
     const parsed = readPost(await request.json().catch(() => ({})), caller.uid, [], TAGGABLE_BOARDS.has(board));
     if (!parsed.ok) return badRequest(parsed.error);
 
-    const approver = canApprovePosts(caller, await readPostApprovers());
+    // Зөвшөөрөлгүй самбарт (Д.У.Т: Судалгаа, Хийгдсэн тулаан) шууд нийтлэгдэнэ
+    const approver =
+      NO_REVIEW_BOARDS.has(board) || canApprovePosts(caller, await readPostApprovers());
     const now = new Date();
     // Сонгосон огноо нь нийтэлсэн огноо — тэр өдрийнхөө байранд эрэмбэлэгдэнэ.
     // updatedAt-ыг тэнцүү тавьснаар «Засагдсан» гэж гарахгүй.

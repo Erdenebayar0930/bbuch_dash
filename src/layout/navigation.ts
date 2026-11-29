@@ -24,8 +24,10 @@ import {
   Music2,
   Package,
   Scale,
+  Search,
   Shield,
   ShieldCheck,
+  Swords,
   Tent,
   Crown,
   FolderKanban,
@@ -119,6 +121,13 @@ export const navItems: NavItem[] = [
     path: "/dut",
     icon: Flame,
     aimag: "dut",
+    // Бүгд нийтлэлийн самбар (posts.board = dut, dut-commands, …)
+    children: [
+      { name: "Илчлэл", path: "/dut/revelation", icon: Megaphone },
+      { name: "Тушаал", path: "/dut/commands", icon: ClipboardList },
+      { name: "Судалгаа", path: "/dut/research", icon: Search },
+      { name: "Хийгдсэн тулаан", path: "/dut/battles", icon: Swords },
+    ],
   },
   {
     // Аймгуудтай адил үйлчлэлийн нэгж — profileOptions.aimags дахь "tahilt"
@@ -227,7 +236,17 @@ export const navItems: NavItem[] = [
       revelationMenu("commission"),
       { ...planMenu("commission"), name: "Тушаал" },
       { name: "АЗ-ийн үйлчлэл", path: "/aimag/commission/az", icon: ScrollText },
-      { name: "ААХ-ийн үйлчлэл", path: "/aimag/commission/aah", icon: Handshake },
+      {
+        name: "ААХ-ийн үйлчлэл",
+        path: "/aimag/commission/aah",
+        icon: Handshake,
+        // Бүгд нийтлэлийн самбар (posts.board = aah-*)
+        children: [
+          { name: "Судалгаа", path: "/aimag/commission/aah/research", icon: Search },
+          { name: "ААХ-ийн илчлэл", path: "/aimag/commission/aah/revelation", icon: Megaphone },
+          { name: "ААХ-ийн тушаал", path: "/aimag/commission/aah/commands", icon: ClipboardList },
+        ],
+      },
       {
         name: "Хуваарь",
         path: "/aimag/commission/schedule",

@@ -124,12 +124,31 @@ export const POST_BOARDS = {
   "guard-duty": { url: "/aimag/guard/duty", label: "Харуулын үүрэгт зогсох" },
   "praise-hall": { url: "/aimag/praise/hall", label: "Асрын үйлчлэлийн талаар" },
   "praise-hall-orders": { url: "/aimag/praise/hall", label: "Асарт үйлчлэх тушаал ба онцлогууд" },
-  "commission-az": { url: "/aimag/commission/az", label: "АЗ-ийн үйлчлэл" },
-  "commission-aah": { url: "/aimag/commission/aah", label: "ААХ-ийн үйлчлэл" },
+  // АЗ-ийн үйлчлэлийн табууд (@see app/(dashboard)/aimag/commission/az)
+  "az-research": { url: "/aimag/commission/az", label: "АЗ: Олон улсын судалгаа" },
+  "az-life": { url: "/aimag/commission/az", label: "АЗ: Амийн үйлчлэл" },
+  "az-intercession": { url: "/aimag/commission/az", label: "АЗ: Зуучлан залбирал" },
+  "az-gospel": { url: "/aimag/commission/az", label: "АЗ: Сайнмэдээ тараалт" },
+  "az-team-gospel": { url: "/aimag/commission/az", label: "АЗ: Багийн ЗБ сайнмэдээ" },
+  // ААХ-ийн үйлчлэлийн дэд цэсүүд
+  // ААХ: Судалгааны 7 сэдэв — нэг хуудасны табууд
+  "aah-r-livestock": { url: "/aimag/commission/aah/research", label: "ААХ судалгаа: Мал аж ахуй" },
+  "aah-r-farming": { url: "/aimag/commission/aah/research", label: "ААХ судалгаа: Газар тариалан" },
+  "aah-r-ecology": { url: "/aimag/commission/aah/research", label: "ААХ судалгаа: Экологи" },
+  "aah-r-water": { url: "/aimag/commission/aah/research", label: "ААХ судалгаа: Усан хангамж" },
+  "aah-r-materials": { url: "/aimag/commission/aah/research", label: "ААХ судалгаа: Түүхий эд" },
+  "aah-r-plastic": { url: "/aimag/commission/aah/research", label: "ААХ судалгаа: Хуванцар" },
+  "aah-r-legal": { url: "/aimag/commission/aah/research", label: "ААХ судалгаа: Эрх зүй" },
+  "aah-revelation": { url: "/aimag/commission/aah/revelation", label: "ААХ-ийн илчлэл" },
+  "aah-commands": { url: "/aimag/commission/aah/commands", label: "ААХ-ийн тушаал" },
   "service-services": { url: "/aimag/service/services", label: "Туслах үйлчлэлүүд" },
   "service-projects": { url: "/aimag/service/projects", label: "Төслүүд" },
   "service-media": { url: "/aimag/service/media", label: "Медиа" },
-  dut: { url: "/dut", label: "Д.У.Т" },
+  // Д.У.Т-ийн дэд цэсүүд. `dut` нь хуучин самбар — одоо «Илчлэл».
+  dut: { url: "/dut/revelation", label: "Д.У.Т: Илчлэл" },
+  "dut-commands": { url: "/dut/commands", label: "Д.У.Т: Тушаал" },
+  "dut-research": { url: "/dut/research", label: "Д.У.Т: Судалгаа" },
+  "dut-battles": { url: "/dut/battles", label: "Д.У.Т: Хийгдсэн тулаан" },
   "supply-kingdom": { url: "/aimag/supply/kingdom", label: "Хаанчлалын хангамж" },
   donation: { url: "/finance/donations", label: "Хандивын талаар" },
   alms: { url: "/finance/alms", label: "Өглөгийн талаар" },
@@ -142,7 +161,21 @@ export type PostBoard = keyof typeof POST_BOARDS;
  * Эрх олгосон хүнд л нээгдэх самбар → шаардах аймгийн түлхүүр
  * (profileOptions.aimags). API нь `requireAimag`-аар шалгана; админ бүгдийг.
  */
-export const RESTRICTED_BOARDS: Partial<Record<PostBoard, string>> = { dut: "dut" };
+export const RESTRICTED_BOARDS: Partial<Record<PostBoard, string>> = {
+  dut: "dut",
+  "dut-commands": "dut",
+  "dut-research": "dut",
+  "dut-battles": "dut",
+};
+
+/**
+ * Зөвшөөрөлгүй самбар — эрхтэй гишүүний бичсэн нийтлэл шууд нийтлэгдэнэ
+ * (зөвшөөрөгчид мэдэгдэл очихгүй).
+ */
+export const NO_REVIEW_BOARDS: ReadonlySet<PostBoard> = new Set<PostBoard>([
+  "dut-research",
+  "dut-battles",
+]);
 
 /**
  * Нэр цохож болдог самбар — нийтлэл бүрт гишүүдийн (эсвэл системд бүртгэлгүй

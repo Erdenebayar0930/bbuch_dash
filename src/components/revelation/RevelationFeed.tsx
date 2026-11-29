@@ -17,6 +17,9 @@ import {
   type Revelation,
 } from "@/lib/revelations";
 
+/** Нүүрийн нийтлэл шиг эгнээгээр — дэлгэцийн өргөнөөс хамаарч 1–4 багана (@see PostFeed) */
+const GRID = "grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4";
+
 /** Илчлэл ирсэн өдрөөр, дараа нь нийтэлсэн цагаар — API-тай ижил дараалал */
 const byRevealed = (a: Revelation, b: Revelation) =>
   b.revealedOn.localeCompare(a.revealedOn) || b.createdAt.getTime() - a.createdAt.getTime();
@@ -109,8 +112,8 @@ export default function RevelationFeed({ aimag, kind = "revelation" }: Revelatio
   };
 
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
-      <div className="surface p-4">
+    <div className="flex w-full flex-col gap-4">
+      <div className="surface mx-auto w-full max-w-3xl p-4">
         <RevelationComposer
           submitLabel="Нийтлэх"
           placeholder={labels.placeholder}
@@ -149,35 +152,39 @@ export default function RevelationFeed({ aimag, kind = "revelation" }: Revelatio
         </p>
       )}
 
-      {items.map((revelation) => {
-        const own = !!user?.uid && revelation.authorUid === user.uid;
+      {items.length > 0 && (
+        <div className={GRID}>
+          {items.map((revelation) => {
+            const own = !!user?.uid && revelation.authorUid === user.uid;
 
-        return editingId === revelation.id ? (
-          <div key={revelation.id} className="surface p-4">
-            <RevelationComposer
-              placeholder={labels.placeholder}
-              sourceLabel={labels.source}
-              initialBody={revelation.body}
-              initialReceivedBy={revelation.receivedBy}
-              initialRevealedOn={revelation.revealedOn}
-              initialImages={revelation.images}
-              submitLabel="Хадгалах"
-              onCancel={() => setEditingId(null)}
-              onSubmit={(input) => saveEdit(revelation, input)}
-            />
-          </div>
-        ) : (
-          <RevelationCard
-            key={revelation.id}
-            revelation={revelation}
-            canEdit={own}
-            canDelete={own || isAdmin}
-            onEdit={() => setEditingId(revelation.id)}
-            onDelete={() => remove(revelation)}
-            onOpenImage={setViewerSrc}
-          />
-        );
-      })}
+            return editingId === revelation.id ? (
+              <div key={revelation.id} className="surface col-span-full p-4">
+                <RevelationComposer
+                  placeholder={labels.placeholder}
+                  sourceLabel={labels.source}
+                  initialBody={revelation.body}
+                  initialReceivedBy={revelation.receivedBy}
+                  initialRevealedOn={revelation.revealedOn}
+                  initialImages={revelation.images}
+                  submitLabel="Хадгалах"
+                  onCancel={() => setEditingId(null)}
+                  onSubmit={(input) => saveEdit(revelation, input)}
+                />
+              </div>
+            ) : (
+              <RevelationCard
+                key={revelation.id}
+                revelation={revelation}
+                canEdit={own}
+                canDelete={own || isAdmin}
+                onEdit={() => setEditingId(revelation.id)}
+                onDelete={() => remove(revelation)}
+                onOpenImage={setViewerSrc}
+              />
+            );
+          })}
+        </div>
+      )}
 
       <ImageViewer src={viewerSrc} onClose={() => setViewerSrc(null)} />
     </div>

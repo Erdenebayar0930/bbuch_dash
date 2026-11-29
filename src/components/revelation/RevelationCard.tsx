@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { MoreHorizontal, Pencil, Trash2 } from "lucide-react";
+import { createPortal } from "react-dom";
+import { Maximize2, MoreHorizontal, Pencil, Trash2, X } from "lucide-react";
 
 import { formatRevelationDate } from "@/data/revelationOptions";
 import type { Revelation } from "@/lib/revelations";
@@ -32,7 +33,7 @@ export default function RevelationCard({
   onOpenImage,
 }: RevelationCardProps) {
   const { size: fontSize } = useRevelationFontSize();
-  const [expanded, setExpanded] = useState(false);
+  const [detailOpen, setDetailOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -48,23 +49,36 @@ export default function RevelationCard({
 
   const { body, images } = revelation;
 
-  // Хураасан үедээ 4 мөрөөс давж байгаа эсэх — давбал «Дэлгэрэнгүй» гаргана.
+  // Картад 6 мөрөөс давж байгаа эсэх — давбал «Дэлгэрэнгүй» гаргана.
   // Өргөн, үсгийн хэмжээ өөрчлөгдөхөд дахин хэмжинэ.
   const bodyRef = useRef<HTMLParagraphElement>(null);
   const [overflows, setOverflows] = useState(false);
   useEffect(() => {
     const element = bodyRef.current;
-    if (!element || expanded) return;
+    if (!element) return;
     const measure = () => setOverflows(element.scrollHeight > element.clientHeight + 1);
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     return () => observer.disconnect();
-  }, [body, fontSize, expanded]);
+  }, [body, fontSize]);
+
+  /** Картад бүгд багтахгүй бол бүтэн дэлгэцээр үзэх хэрэгтэй */
+  const truncated = overflows || images.length > 4;
 
   return (
-    <article className="surface overflow-hidden">
-      <header className="flex min-h-4 justify-end px-2 pt-2">
+    <article className="surface flex h-full flex-col overflow-hidden">
+      <header className="flex min-h-4 justify-end gap-1 px-2 pt-2">
+        <button
+          type="button"
+          onClick={() => setDetailOpen(true)}
+          aria-label="Дэлгэрэнгүй — бүтэн дэлгэцээр"
+          title="Дэлгэрэнгүй"
+          className="flex h-9 w-9 items-center justify-center rounded-full text-gray-500 transition-colors hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-white/5"
+        >
+          <Maximize2 className="h-4 w-4" strokeWidth={1.8} />
+        </button>
+
         {(canEdit || canDelete) && (
           <div ref={menuRef} className="relative">
             <button
@@ -112,23 +126,25 @@ export default function RevelationCard({
       </header>
 
       {body && (
-        <div className={`px-5 text-left sm:px-6 ${canEdit || canDelete ? "pt-1" : "pt-5"}`}>
+        <div className="px-5 pt-1 text-left">
           <p
             ref={bodyRef}
-            className={`whitespace-pre-line break-words leading-relaxed text-gray-900 dark:text-white/90 ${revelationFontClass(fontSize)} ${expanded ? "" : "line-clamp-4"}`}
+            className={`line-clamp-6 whitespace-pre-line break-words leading-relaxed text-gray-900 dark:text-white/90 ${revelationFontClass(fontSize)}`}
           >
             {body}
           </p>
-          {(overflows || expanded) && (
-            <button
-              type="button"
-              onClick={() => setExpanded((open) => !open)}
-              aria-expanded={expanded}
-              className="mt-1 text-[14px] font-semibold text-accent-600 hover:underline dark:text-accent-400"
-            >
-              {expanded ? "Хураах" : "Дэлгэрэнгүй"}
-            </button>
-          )}
+        </div>
+      )}
+
+      {truncated && (
+        <div className="px-5 pt-1">
+          <button
+            type="button"
+            onClick={() => setDetailOpen(true)}
+            className="text-[14px] font-semibold text-accent-600 hover:underline dark:text-accent-400"
+          >
+            Дэлгэрэнгүй
+          </button>
         </div>
       )}
 
@@ -136,12 +152,110 @@ export default function RevelationCard({
         <ImageGrid images={images.map((image) => image.url)} onOpen={onOpenImage} />
       )}
 
-      <footer className="px-5 pb-4 pt-4 text-left sm:px-6 text-theme-xs text-gray-400 dark:text-gray-500">
+      {/* Картуудын өндөр ялгаатай тул огноог доод ирмэгт шахна */}
+      <footer className="mt-auto px-5 pb-4 pt-4 text-left text-theme-xs text-gray-400 dark:text-gray-500">
         {formatRevelationDate(revelation.revealedOn)}
         {" · "}
         {revelation.receivedBy}
       </footer>
+
+      {detailOpen && (
+        <RevelationDetail
+          revelation={revelation}
+          fontClass={revelationFontClass(fontSize)}
+          onClose={() => setDetailOpen(false)}
+          onOpenImage={onOpenImage}
+        />
+      )}
     </article>
+  );
+}
+
+/**
+ * Илчлэлийг бүтэн дэлгэцээр — бичвэр бүтнээрээ, зураг бүгд том (@see PostCard PostDetail).
+ * `body`-д portal хийнэ: карт `overflow-hidden` тул дотор нь `fixed` давхарга
+ * зөв харагдахгүй. Зургийг дарахад ImageViewer (илүү өндөр z) дээр нь нээгдэнэ.
+ */
+function RevelationDetail({
+  revelation,
+  fontClass,
+  onClose,
+  onOpenImage,
+}: {
+  revelation: Revelation;
+  fontClass: string;
+  onClose: () => void;
+  onOpenImage: (src: string) => void;
+}) {
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = previous;
+    };
+  }, [onClose]);
+
+  const images = revelation.images.map((image) => image.url);
+
+  return createPortal(
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Илчлэл"
+      className="fixed inset-0 z-99999 overflow-y-auto bg-white dark:bg-gray-950"
+    >
+      <div className="sticky top-0 z-10 border-b border-gray-100 bg-white/90 backdrop-blur dark:border-white/5 dark:bg-gray-950/90">
+        <div className="mx-auto flex max-w-5xl items-center gap-3 px-4 py-3 sm:px-6">
+          <p className="min-w-0 flex-1 truncate text-theme-sm text-gray-500 dark:text-gray-400">
+            {formatRevelationDate(revelation.revealedOn)}
+            {" · "}
+            {revelation.receivedBy}
+          </p>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Хаах"
+            className="flex h-10 w-10 items-center justify-center rounded-full bg-gray-100 text-gray-600 transition-colors hover:bg-gray-200 dark:bg-white/10 dark:text-gray-300 dark:hover:bg-white/15"
+          >
+            <X className="h-5 w-5" strokeWidth={2} />
+          </button>
+        </div>
+      </div>
+
+      <div className="mx-auto flex max-w-5xl flex-col gap-4 pb-12 pt-6 sm:px-6">
+        {revelation.body && (
+          <p
+            className={`mx-auto w-full max-w-3xl whitespace-pre-line break-words px-4 leading-relaxed text-gray-900 sm:px-0 dark:text-white/90 ${fontClass}`}
+          >
+            {revelation.body}
+          </p>
+        )}
+
+        {/* Зураг бүгд — бүтэн өргөнөөр, тайрахгүй */}
+        {images.length > 0 && (
+          <div className={`grid gap-2 ${images.length > 1 ? "sm:grid-cols-2" : ""}`}>
+            {images.map((src, index) => (
+              <button
+                key={`${src}-${index}`}
+                type="button"
+                onClick={() => onOpenImage(src)}
+                aria-label={`Зураг ${index + 1}-ийг томоор харах`}
+                className="block overflow-hidden bg-gray-100 sm:rounded-xl dark:bg-white/5"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element -- Storage URL */}
+                <img src={src} alt="" loading="lazy" className="mx-auto max-h-[80vh] w-full object-contain" />
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>,
+    document.body
   );
 }
 
@@ -181,7 +295,7 @@ function ImageGrid({ images, onOpen }: { images: string[]; onOpen: (src: string)
           className="block w-full bg-gray-100 dark:bg-white/5"
         >
           {/* eslint-disable-next-line @next/next/no-img-element -- Firebase Storage URL */}
-          <img src={shown[0]} alt="" loading="lazy" className="mx-auto max-h-[560px] w-full object-contain" />
+          <img src={shown[0]} alt="" loading="lazy" className="aspect-video w-full object-cover" />
         </button>
       </div>
     );

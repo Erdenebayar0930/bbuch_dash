@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 
-import { TAGGABLE_BOARDS, isPostBoard } from "@/data/postOptions";
+import { NO_REVIEW_BOARDS, TAGGABLE_BOARDS, isPostBoard } from "@/data/postOptions";
 import { badRequest, forbidden, requireActiveUser, serverError } from "@/lib/api/auth";
 import { periodDate, readPost, readPostRow } from "@/lib/api/postInput";
 import { canApprovePosts, notifyPostApprovers, readPostApprovers } from "@/lib/api/postReview";
@@ -56,7 +56,10 @@ export async function PATCH(
     if (!parsed.ok) return badRequest(parsed.error);
 
     // Засвар нь дахин зөвшөөрөл шаардана — зөвшөөрөгч өөрөө засвал шууд
-    const approver = canApprovePosts(caller, await readPostApprovers());
+    // Зөвшөөрөлгүй самбарт засвар ч шууд нийтлэгдэнэ
+    const approver =
+      (isPostBoard(existing.board) && NO_REVIEW_BOARDS.has(existing.board)) ||
+      canApprovePosts(caller, await readPostApprovers());
     const now = new Date();
 
     await db
