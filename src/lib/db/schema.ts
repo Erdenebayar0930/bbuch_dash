@@ -1527,6 +1527,36 @@ export const postDocuments = pgTable(
   (table) => [uniqueIndex("post_documents_post_path_idx").on(table.postId, table.path)]
 );
 
+/**
+ * Тахилт → Тахилт дахь чуулган → Итгэгчид. Насанд хүрэгсэд, Өсвөр, Хүүхэд
+ * гэсэн табаар (`category`) ангилна. Системийн гишүүн байх албагүй — гараар
+ * бүртгэнэ. Хүүхэд бол холбоо барих хүний (эцэг эх, асран хамгаалагч) мэдээлэлтэй.
+ */
+export const tahiltBelievers = tahiltSchema.table(
+  "believers",
+  {
+    id: uuidPk(),
+    /** adults | youth | children (@see data/believerOptions.ts) */
+    category: varchar("category", { length: 16 }).notNull(),
+    lastName: varchar("last_name", { length: 100 }).notNull().default(""),
+    firstName: varchar("first_name", { length: 100 }).notNull(),
+    /** `YYYY-MM-DD`, хоосон бол оруулаагүй */
+    birthDate: varchar("birth_date", { length: 10 }).notNull().default(""),
+    /** male | female | "" */
+    gender: varchar("gender", { length: 8 }).notNull().default(""),
+    phone: varchar("phone", { length: 32 }).notNull().default(""),
+    address: varchar("address", { length: 500 }).notNull().default(""),
+    /** Холбоо барих хүн — зөвхөн хүүхдэд */
+    contactName: varchar("contact_name", { length: 200 }).notNull().default(""),
+    contactRelation: varchar("contact_relation", { length: 50 }).notNull().default(""),
+    contactPhone: varchar("contact_phone", { length: 32 }).notNull().default(""),
+    createdBy: uidCol("created_by").references(() => users.uid, { onDelete: "set null" }),
+    createdAt: utcTimestamp("created_at").notNull().defaultNow(),
+    updatedAt: utcTimestamp("updated_at").notNull().defaultNow(),
+  },
+  (table) => [index("tahilt_believers_category_idx").on(table.category, table.lastName, table.firstName)]
+);
+
 /** Тахилтын Илчлэл — бусад аймгийн илчлэлээс тусдаа */
 export const tahiltRevelations = tahiltSchema.table(
   "revelations",
