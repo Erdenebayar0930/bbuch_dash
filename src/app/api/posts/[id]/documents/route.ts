@@ -5,6 +5,7 @@ import { badRequest, forbidden, serverError } from "@/lib/api/auth";
 import { resolveStored } from "@/lib/api/fileStore";
 import {
   canEditDoc,
+  driveUnavailable,
   loadDocAccess,
   namesByEmail,
   namesByUid,
@@ -22,6 +23,7 @@ import {
   updateAccess,
   type DocKind,
 } from "@/lib/docs/drive";
+import { aimags as AIMAGS } from "@/data/profileOptions";
 import { isAdminRole } from "@/lib/permissions";
 
 import type { NextRequest } from "next/server";
@@ -63,7 +65,9 @@ export async function GET(request: NextRequest, context: Params) {
         }));
       } catch (error) {
         console.error("Засварын түүх уншиж чадсангүй:", error);
-        historyError = "Засварын түүхийг Google Drive-аас уншиж чадсангүй.";
+        historyError = driveUnavailable(error)
+          ? "Google Drive-ийн холболт тасарсан тул засварын түүхийг уншиж чадсангүй."
+          : "Засварын түүхийг Google Drive-аас уншиж чадсангүй.";
       }
     }
 
@@ -71,6 +75,8 @@ export async function GET(request: NextRequest, context: Params) {
       opened: Boolean(doc),
       canManage: access.canManage,
       canEdit: canEditDoc(access),
+      /** Энэ аймгийн гишүүд бүгд засна — цонхонд тайлбарлана */
+      aimagLabel: access.aimag ? (AIMAGS.find((item) => item.value === access.aimag)?.label ?? "") : "",
       editors: (doc?.editors ?? []).map((uid) => ({
         uid,
         name: editorNames.get(uid) ?? "Устгагдсан гишүүн",
@@ -157,7 +163,7 @@ export async function POST(request: NextRequest, context: Params) {
     return NextResponse.json({ url: editUrl(doc.kind as DocKind, doc.driveFileId), role });
   } catch (error) {
     if (error instanceof GoogleAccountError) return badRequest(error.message);
-    return serverError(error, "Баримтыг нээж чадсангүй");
+    return driveUnavailable(error) ?? serverError(error, "Баримтыг нээж чадсангүй");
   }
 }
 
@@ -187,14 +193,19 @@ export async function PUT(request: NextRequest, context: Params) {
     const editors = wanted.filter((uid) => known.has(uid));
     const doc = await ensureDoc(access);
 
-    // Эзэн, админ үргэлж засна — тэдний Drive эрхийг бууруулахгүй
+    // Эзэн, админ, аймгийн гишүүд үргэлж засна — тэдний Drive эрхийг бууруулахгүй
     const grantedUids = Object.keys(doc.grants);
-    const admins = grantedUids.length
-      ? await db.select({ uid: users.uid, role: users.role }).from(users).where(inArray(users.uid, grantedUids))
+    const granted = grantedUids.length
+      ? await db
+          .select({ uid: users.uid, role: users.role, aimags: users.aimags })
+          .from(users)
+          .where(inArray(users.uid, grantedUids))
       : [];
     const alwaysWriter = new Set([
       access.authorUid,
-      ...admins.filter((row) => isAdminRole(row.role)).map((row) => row.uid),
+      ...granted
+        .filter((row) => isAdminRole(row.role) || (!!access.aimag && (row.aimags ?? []).includes(access.aimag)))
+        .map((row) => row.uid),
     ]);
 
     const grants = { ...doc.grants };
@@ -213,6 +224,6 @@ export async function PUT(request: NextRequest, context: Params) {
 
     return NextResponse.json({ editors: editors.map((uid) => ({ uid, name: known.get(uid) ?? "" })) });
   } catch (error) {
-    return serverError(error, "Засах эрх хадгалахад алдаа гарлаа");
+    return driveUnavailable(error) ?? serverError(error, "Засах эрх хадгалахад алдаа гарлаа");
   }
 }

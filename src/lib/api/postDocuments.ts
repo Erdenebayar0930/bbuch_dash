@@ -3,7 +3,7 @@ import "server-only";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 
-import { RESTRICTED_BOARDS, isPostBoard } from "@/data/postOptions";
+import { RESTRICTED_BOARDS, boardAimag, isPostBoard } from "@/data/postOptions";
 import {
   badRequest,
   forbidden,
@@ -32,6 +32,10 @@ export type DocAccess = {
   name: string;
   /** Нийтлэлийн эзэн эсвэл админ — засах эрх олгоно */
   canManage: boolean;
+  /** Самбарын аймгийн гишүүн — аймгийн бүх гишүүн засна */
+  aimagMember: boolean;
+  /** Самбар аль аймгийнх (null — Нүүр, Санхүү) */
+  aimag: string | null;
   authorUid: string | null;
   doc: PostDocumentRow | null;
 };
@@ -84,6 +88,8 @@ export async function loadDocAccess(
     .where(and(eq(postDocuments.postId, postId), eq(postDocuments.path, path)))
     .limit(1);
 
+  const aimag = isPostBoard(post.board) ? boardAimag(post.board) : null;
+
   return {
     access: {
       caller,
@@ -91,15 +97,38 @@ export async function loadDocAccess(
       path,
       name: file.name ?? "Баримт",
       canManage: isAuthor || isAdmin,
+      aimag,
+      aimagMember: !!aimag && (caller.user?.aimags ?? []).includes(aimag),
       authorUid: post.authorUid,
       doc: doc ?? null,
     },
   };
 }
 
-/** Засах эрхтэй юу — эзэн, админ, эрх олгосон гишүүн */
+/**
+ * Засах эрхтэй юу — эзэн, админ, самбарын аймгийн бүх гишүүн, мөн нэмж
+ * эрх олгосон гишүүн (аймгаас гаднах хүн, эсвэл аймаггүй самбарт).
+ */
 export const canEditDoc = (access: DocAccess) =>
-  access.canManage || (access.doc?.editors ?? []).includes(access.caller.uid);
+  access.canManage || access.aimagMember || (access.doc?.editors ?? []).includes(access.caller.uid);
+
+/**
+ * Google Drive-ийн холболтын алдаа (холбоогүй, зөвшөөрөл хүчингүй) — хэрэглэгчид
+ * ерөнхий «алдаа гарлаа»-гийн оронд ойлгомжтой тайлбар (503) буцаана.
+ */
+export function driveUnavailable(error: unknown): NextResponse | null {
+  const message = error instanceof Error ? error.message : "";
+  if (!/холбогдоогүй|invalid_grant|токен авч чадсангүй/i.test(message)) return null;
+  console.error("Google Drive холболт ажиллахгүй байна:", message);
+  return NextResponse.json(
+    {
+      error:
+        "Google Drive-ийн холболт тасарсан байна. Супер админ «Нөөцлөлт» хуудаснаас " +
+        "Google Drive-ыг дахин холбосны дараа баримт нээгдэнэ.",
+    },
+    { status: 503 }
+  );
+}
 
 /** uid → «Овог Нэр» */
 export async function namesByUid(uids: string[]): Promise<Map<string, string>> {

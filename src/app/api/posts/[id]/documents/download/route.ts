@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { serverError } from "@/lib/api/auth";
-import { loadDocAccess } from "@/lib/api/postDocuments";
+import { driveUnavailable, loadDocAccess } from "@/lib/api/postDocuments";
 import { EXPORT, exportLatest, type DocKind } from "@/lib/docs/drive";
 
 import type { NextRequest } from "next/server";
@@ -35,6 +35,6 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
       },
     });
   } catch (error) {
-    return serverError(error, "Сүүлийн хувилбарыг татаж чадсангүй");
+    return driveUnavailable(error) ?? serverError(error, "Сүүлийн хувилбарыг татаж чадсангүй");
   }
 }

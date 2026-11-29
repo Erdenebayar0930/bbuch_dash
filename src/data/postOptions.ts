@@ -169,6 +169,19 @@ export const RESTRICTED_BOARDS: Partial<Record<PostBoard, string>> = {
 };
 
 /**
+ * Самбар аль аймгийнх вэ (profileOptions.aimags түлхүүр) — хуудасны замаас:
+ * `/aimag/<түлхүүр>/…`, `/dut…`, `/tahilt…`. Нүүр, Санхүүгийн самбар аймаггүй (null).
+ */
+export function boardAimag(board: PostBoard): string | null {
+  const url = POST_BOARDS[board].url;
+  const match = /^\/aimag\/([a-z]+)/.exec(url);
+  if (match) return match[1];
+  if (url.startsWith("/dut")) return "dut";
+  if (url.startsWith("/tahilt")) return "tahilt";
+  return null;
+}
+
+/**
  * Зөвшөөрөлгүй самбар — эрхтэй гишүүний бичсэн нийтлэл шууд нийтлэгдэнэ
  * (зөвшөөрөгчид мэдэгдэл очихгүй).
  */

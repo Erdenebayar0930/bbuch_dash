@@ -177,10 +177,12 @@ export default function PostDocumentPanel({ postId, path, name, onClose }: PostD
         <section className="mt-6">
           <h4 className="flex items-center gap-1.5 text-theme-sm font-semibold text-gray-800 dark:text-white/90">
             <UserPlus className="h-4 w-4" strokeWidth={1.8} />
-            Засах эрхтэй гишүүд
+            {state?.aimagLabel ? "Нэмэлт засах эрх" : "Засах эрхтэй гишүүд"}
           </h4>
           <p className="mt-0.5 text-theme-xs text-gray-500 dark:text-gray-400">
-            Нийтлэлийн эзэн болон админ үргэлж засна. Бусад нь зөвхөн харна.
+            {state?.aimagLabel
+              ? `${state.aimagLabel} — гишүүд бүгд засна. Аймгаас гаднах хүнд энд нэмж эрх олгоно.`
+              : "Нийтлэлийн эзэн болон админ үргэлж засна. Бусад нь зөвхөн харна."}
           </p>
 
           <ul className="mt-2 flex flex-wrap gap-1.5">
