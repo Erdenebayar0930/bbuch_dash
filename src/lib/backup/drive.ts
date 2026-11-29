@@ -122,7 +122,8 @@ export async function exchangeCode(
 let cached: { token: string; expiresAt: number; forRefreshToken: string } | null =
   null;
 
-async function accessToken(): Promise<string> {
+/** Хүчинтэй access token — баримт засварлах модуль (lib/docs/drive.ts) ч ашиглана */
+export async function accessToken(): Promise<string> {
   const config = await requireConfig();
 
   if (
@@ -177,7 +178,7 @@ async function accessToken(): Promise<string> {
   return cached.token;
 }
 
-async function call(path: string, init: RequestInit = {}): Promise<Response> {
+export async function call(path: string, init: RequestInit = {}): Promise<Response> {
   const token = await accessToken();
 
   const response = await fetch(`${API}${path}`, {

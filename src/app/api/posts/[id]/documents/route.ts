@@ -1,0 +1,218 @@
+import { and, eq, inArray, sql } from "drizzle-orm";
+import { NextResponse } from "next/server";
+
+import { badRequest, forbidden, serverError } from "@/lib/api/auth";
+import { resolveStored } from "@/lib/api/fileStore";
+import {
+  canEditDoc,
+  loadDocAccess,
+  namesByEmail,
+  namesByUid,
+  type DocAccess,
+  type PostDocumentRow,
+} from "@/lib/api/postDocuments";
+import { db } from "@/lib/db";
+import { postDocuments, users } from "@/lib/db/schema";
+import {
+  GoogleAccountError,
+  editUrl,
+  grantAccess,
+  importToDrive,
+  listRevisions,
+  updateAccess,
+  type DocKind,
+} from "@/lib/docs/drive";
+import { isAdminRole } from "@/lib/permissions";
+
+import type { NextRequest } from "next/server";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+type Params = { params: Promise<{ id: string }> };
+type Grant = PostDocumentRow["grants"][string];
+
+/** Нэг нийтлэлд олон баримт байж болно — хавсралтыг `path`-аар ялгана */
+const readPath = (request: NextRequest) => request.nextUrl.searchParams.get("path") ?? "";
+
+/**
+ * Баримтын төлөв: засах эрхтэй гишүүд, засварын түүх (Drive revisions).
+ * Нийтлэлийг харж чадах хүн бүр түүхийг харна.
+ */
+export async function GET(request: NextRequest, context: Params) {
+  const { id } = await context.params;
+  const result = await loadDocAccess(request, id, readPath(request));
+  if ("error" in result) return result.error;
+  const { access } = result;
+
+  try {
+    const doc = access.doc;
+    const editorNames = await namesByUid(doc?.editors ?? []);
+
+    let history: { id: string; modifiedTime: string; name: string }[] = [];
+    let historyError = "";
+    if (doc) {
+      try {
+        const revisions = await listRevisions(doc.driveFileId);
+        const byEmail = await namesByEmail(revisions.map((revision) => revision.email));
+        history = revisions.map((revision) => ({
+          id: revision.id,
+          modifiedTime: revision.modifiedTime,
+          name:
+            byEmail.get(revision.email.toLowerCase()) || revision.name || revision.email || "Тодорхойгүй",
+        }));
+      } catch (error) {
+        console.error("Засварын түүх уншиж чадсангүй:", error);
+        historyError = "Засварын түүхийг Google Drive-аас уншиж чадсангүй.";
+      }
+    }
+
+    return NextResponse.json({
+      opened: Boolean(doc),
+      canManage: access.canManage,
+      canEdit: canEditDoc(access),
+      editors: (doc?.editors ?? []).map((uid) => ({
+        uid,
+        name: editorNames.get(uid) ?? "Устгагдсан гишүүн",
+      })),
+      history,
+      historyError,
+    });
+  } catch (error) {
+    return serverError(error, "Баримтын мэдээлэл уншихад алдаа гарлаа");
+  }
+}
+
+/** Анх нээхэд Office файлыг Google Docs/Sheets болгон хөрвүүлнэ */
+async function ensureDoc(access: DocAccess): Promise<PostDocumentRow> {
+  if (access.doc) return access.doc;
+
+  const local = resolveStored(access.path);
+  if (!local) throw new Error("Хавсралтын файл олдсонгүй.");
+
+  const imported = await importToDrive(local, access.name);
+  const [row] = await db
+    .insert(postDocuments)
+    .values({
+      postId: access.postId,
+      path: access.path,
+      driveFileId: imported.id,
+      kind: imported.kind,
+      createdBy: access.caller.uid,
+    })
+    // Хоёр хүн зэрэг анх нээвэл — эхнийх нь л үлдэнэ
+    .onConflictDoNothing()
+    .returning();
+  if (row) return row;
+
+  const [existing] = await db
+    .select()
+    .from(postDocuments)
+    .where(and(eq(postDocuments.postId, access.postId), eq(postDocuments.path, access.path)))
+    .limit(1);
+  if (!existing) throw new Error("Баримт үүсгэж чадсангүй.");
+  return existing;
+}
+
+/** Нэг гишүүний Drive эрхийг хадгална — jsonb_set: зэрэг нээсэн бусдынхыг дарахгүй */
+async function saveGrant(docId: string, uid: string, grant: Grant): Promise<PostDocumentRow> {
+  const [row] = await db
+    .update(postDocuments)
+    .set({
+      grants: sql`jsonb_set(${postDocuments.grants}, ${`{${uid}}`}::text[], ${JSON.stringify(grant)}::jsonb, true)`,
+      updatedAt: new Date(),
+    })
+    .where(eq(postDocuments.id, docId))
+    .returning();
+  return row;
+}
+
+/**
+ * Баримтыг нээнэ: Google руу хөрвүүлсэн эсэхийг баталгаажуулаад, нээж буй
+ * гишүүний и-мэйлд эрх (засах эсвэл зөвхөн харах) олгож холбоосыг буцаана.
+ */
+export async function POST(request: NextRequest, context: Params) {
+  const { id } = await context.params;
+  const body = (await request.json().catch(() => ({}))) as { path?: string };
+  const result = await loadDocAccess(request, id, String(body.path ?? ""));
+  if ("error" in result) return result.error;
+  const { access } = result;
+
+  const email = (access.caller.email || access.caller.user?.email || "").trim().toLowerCase();
+  if (!email) return badRequest("Таны бүртгэлд и-мэйл алга.");
+
+  try {
+    let doc = await ensureDoc(access);
+    const role: Grant["role"] = canEditDoc({ ...access, doc }) ? "writer" : "reader";
+    const grant = doc.grants[access.caller.uid];
+
+    if (!grant || grant.email !== email) {
+      const permissionId = await grantAccess(doc.driveFileId, email, role);
+      doc = await saveGrant(doc.id, access.caller.uid, { email, permissionId, role });
+    } else if (grant.role !== role) {
+      await updateAccess(doc.driveFileId, grant.permissionId, role);
+      doc = await saveGrant(doc.id, access.caller.uid, { ...grant, role });
+    }
+
+    return NextResponse.json({ url: editUrl(doc.kind as DocKind, doc.driveFileId), role });
+  } catch (error) {
+    if (error instanceof GoogleAccountError) return badRequest(error.message);
+    return serverError(error, "Баримтыг нээж чадсангүй");
+  }
+}
+
+/**
+ * Засах эрхтэй гишүүдийг солино — зөвхөн нийтлэлийн эзэн эсвэл админ.
+ * Аль хэдийн нээж байсан гишүүдийн Drive эрхийг шууд дээшлүүлж/бууруулна,
+ * бусад нь дараа нээхдээ зөв эрхээ авна. Эзэн, админы эрх буурахгүй.
+ */
+export async function PUT(request: NextRequest, context: Params) {
+  const { id } = await context.params;
+  const body = (await request.json().catch(() => ({}))) as { path?: string; editors?: unknown };
+  const result = await loadDocAccess(request, id, String(body.path ?? ""));
+  if ("error" in result) return result.error;
+  const { access } = result;
+
+  if (!access.canManage) return forbidden("Зөвхөн нийтлэлийн эзэн эсвэл админ эрх олгоно.");
+  if (!Array.isArray(body.editors) || body.editors.length > 200) {
+    return badRequest("Гишүүдийн жагсаалт буруу.");
+  }
+
+  const wanted = [
+    ...new Set(body.editors.filter((uid): uid is string => typeof uid === "string" && uid.length <= 128)),
+  ];
+
+  try {
+    const known = await namesByUid(wanted);
+    const editors = wanted.filter((uid) => known.has(uid));
+    const doc = await ensureDoc(access);
+
+    // Эзэн, админ үргэлж засна — тэдний Drive эрхийг бууруулахгүй
+    const grantedUids = Object.keys(doc.grants);
+    const admins = grantedUids.length
+      ? await db.select({ uid: users.uid, role: users.role }).from(users).where(inArray(users.uid, grantedUids))
+      : [];
+    const alwaysWriter = new Set([
+      access.authorUid,
+      ...admins.filter((row) => isAdminRole(row.role)).map((row) => row.uid),
+    ]);
+
+    const grants = { ...doc.grants };
+    for (const [uid, grant] of Object.entries(grants)) {
+      const role: Grant["role"] = editors.includes(uid) || alwaysWriter.has(uid) ? "writer" : "reader";
+      if (grant.role !== role) {
+        await updateAccess(doc.driveFileId, grant.permissionId, role);
+        grants[uid] = { ...grant, role };
+      }
+    }
+
+    await db
+      .update(postDocuments)
+      .set({ editors, grants, updatedAt: new Date() })
+      .where(eq(postDocuments.id, doc.id));
+
+    return NextResponse.json({ editors: editors.map((uid) => ({ uid, name: known.get(uid) ?? "" })) });
+  } catch (error) {
+    return serverError(error, "Засах эрх хадгалахад алдаа гарлаа");
+  }
+}

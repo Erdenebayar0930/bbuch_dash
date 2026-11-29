@@ -6,6 +6,7 @@ import {
   Check,
   Clock,
   Download,
+  FilePen,
   FileText,
   Maximize2,
   MoreHorizontal,
@@ -17,6 +18,8 @@ import {
 } from "lucide-react";
 
 import PostAvatar from "@/components/posts/PostAvatar";
+import PostDocumentPanel from "@/components/posts/PostDocumentPanel";
+import { isEditableDoc } from "@/lib/postDocuments";
 import VideoPlayer from "@/components/posts/VideoPlayer";
 import { formatFileSize, formatPostPeriod, parseVideoLink, postDateKey } from "@/data/postOptions";
 import type { Post } from "@/lib/posts";
@@ -321,24 +324,51 @@ function PostTags({ post }: { post: Post }) {
   );
 }
 
-/** Хавсаргасан файлууд — дарахад татна */
+/**
+ * Хавсаргасан файлууд — дарахад татна. Word/Excel-ийг «Засах» товчоор
+ * Google Docs/Sheets-ээр нээж засна, засах эрх ба түүх нь цонхонд (@see PostDocumentPanel).
+ */
 function PostAttachments({ post }: { post: Post }) {
+  const [docPath, setDocPath] = useState<string | null>(null);
   const attachments = post.media.filter((item) => item.kind === "file");
   if (attachments.length === 0) return null;
+  const openDoc = attachments.find((file) => file.path === docPath);
 
   return (
     <ul className="flex flex-col gap-2 px-4 pt-3">
+      {openDoc && (
+        <PostDocumentPanel
+          postId={post.id}
+          path={openDoc.path}
+          name={openDoc.name || "Баримт"}
+          onClose={() => setDocPath(null)}
+        />
+      )}
       {attachments.map((file) => {
         const name = file.name || "Файл";
         const ext = /\.([a-z0-9]{1,5})$/i.exec(name)?.[1]?.toUpperCase() ?? "ФАЙЛ";
+        // Зөвшөөрөгдөөгүй нийтлэлийн хавсралтыг Google руу гаргахгүй
+        const editable = isEditableDoc(name) && post.status !== "rejected";
         return (
-          <li key={file.path}>
+          <li key={file.path} className="flex items-stretch gap-2">
+            {editable && (
+              <button
+                type="button"
+                onClick={() => setDocPath(file.path)}
+                title="Google Docs/Sheets-ээр нээж засах, засварын түүх"
+                className="order-last flex shrink-0 flex-col items-center justify-center gap-0.5 rounded-lg border border-accent-200 bg-accent-50 px-3 text-[12px] font-semibold text-accent-700 transition-colors hover:bg-accent-100 dark:border-accent-500/30 dark:bg-accent-500/10 dark:text-accent-300 dark:hover:bg-accent-500/20"
+              >
+                <FilePen className="h-4 w-4" strokeWidth={1.8} />
+                Засах
+              </button>
+            )}
             <a
               href={file.url}
               download={name}
               target="_blank"
               rel="noopener noreferrer"
-              className="group flex items-center gap-3 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2.5 transition-colors hover:border-accent-300 hover:bg-accent-50/60 dark:border-white/10 dark:bg-white/[0.03] dark:hover:border-accent-500/40 dark:hover:bg-accent-500/10"
+              title="Анхны файлыг татах"
+              className="group flex min-w-0 flex-1 items-center gap-3 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2.5 transition-colors hover:border-accent-300 hover:bg-accent-50/60 dark:border-white/10 dark:bg-white/[0.03] dark:hover:border-accent-500/40 dark:hover:bg-accent-500/10"
             >
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-accent-50 text-accent-600 dark:bg-accent-500/10 dark:text-accent-400">
                 <FileText className="h-5 w-5" strokeWidth={1.8} />

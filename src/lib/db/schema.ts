@@ -1492,6 +1492,41 @@ export const posts = pgTable(
   ]
 );
 
+/**
+ * Нийтлэлд хавсаргасан Word/Excel-ийг Google Docs/Sheets болгон засах.
+ *
+ * Анх «Засах» дарахад файлыг холбосон Google данс (Нөөцлөлтийн Drive) руу
+ * хөрвүүлж байршуулна. Хэн засаж болохыг `editors`-оор (нийтлэлийн эзэн,
+ * админ үргэлж засна), Drive дээрх зөвшөөрлийг `grants`-аар (uid → и-мэйл,
+ * permission ID, эрх) хөтөлнө. Засварын түүхийг Drive-ийн revisions-оос уншина.
+ */
+export const postDocuments = pgTable(
+  "post_documents",
+  {
+    id: uuidPk(),
+    postId: uuidRef("post_id")
+      .notNull()
+      .references(() => posts.id, { onDelete: "cascade" }),
+    /** `posts.media[].path` — аль хавсралт */
+    path: varchar("path", { length: 300 }).notNull(),
+    driveFileId: varchar("drive_file_id", { length: 128 }).notNull(),
+    /** document | spreadsheet */
+    kind: varchar("kind", { length: 16 }).notNull(),
+    /** Засах эрх олгосон гишүүд (uid) */
+    editors: jsonCol<string[]>("editors").notNull().default([]),
+    /** Drive дээр үүсгэсэн зөвшөөрөл — гишүүн бүрд нэг */
+    grants: jsonCol<Record<string, { email: string; permissionId: string; role: "reader" | "writer" }>>(
+      "grants"
+    )
+      .notNull()
+      .default({}),
+    createdBy: uidCol("created_by").references(() => users.uid, { onDelete: "set null" }),
+    createdAt: utcTimestamp("created_at").notNull().defaultNow(),
+    updatedAt: utcTimestamp("updated_at").notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex("post_documents_post_path_idx").on(table.postId, table.path)]
+);
+
 /** Тахилтын Илчлэл — бусад аймгийн илчлэлээс тусдаа */
 export const tahiltRevelations = tahiltSchema.table(
   "revelations",

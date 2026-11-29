@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq, notInArray } from "drizzle-orm";
 import { NextResponse } from "next/server";
 
 import { NO_REVIEW_BOARDS, TAGGABLE_BOARDS, isPostBoard } from "@/data/postOptions";
@@ -6,8 +6,29 @@ import { badRequest, forbidden, requireActiveUser, serverError } from "@/lib/api
 import { periodDate, readPost, readPostRow } from "@/lib/api/postInput";
 import { canApprovePosts, notifyPostApprovers, readPostApprovers } from "@/lib/api/postReview";
 import { db } from "@/lib/db";
-import { posts } from "@/lib/db/schema";
+import { postDocuments, posts } from "@/lib/db/schema";
+import { trashDriveFile } from "@/lib/docs/drive";
 import { isAdminRole } from "@/lib/permissions";
+
+/**
+ * Хасагдсан хавсралтын Google Docs хуулбарыг цэвэрлэнэ (Drive → хогийн сав).
+ * `keep` хоосон бол нийтлэлийн бүх баримт. Алдаа нь нийтлэлийн үйлдлийг унагаахгүй.
+ */
+async function dropDocuments(postId: string, keep: string[]) {
+  try {
+    const removed = await db
+      .delete(postDocuments)
+      .where(
+        keep.length
+          ? and(eq(postDocuments.postId, postId), notInArray(postDocuments.path, keep))
+          : eq(postDocuments.postId, postId)
+      )
+      .returning({ driveFileId: postDocuments.driveFileId });
+    await Promise.all(removed.map((doc) => trashDriveFile(doc.driveFileId)));
+  } catch (error) {
+    console.error("Нийтлэлийн баримтыг цэвэрлэж чадсангүй:", error);
+  }
+}
 
 import type { NextRequest } from "next/server";
 
@@ -79,6 +100,7 @@ export async function PATCH(
       .where(eq(posts.id, id));
 
     if (!approver) await notifyPostApprovers({ ...parsed.value, board: existing.board }, caller.uid, true);
+    await dropDocuments(id, (parsed.value.media ?? []).map((item) => item.path));
 
     return NextResponse.json({ post: await readPostRow(id) });
   } catch (error) {
@@ -104,6 +126,8 @@ export async function DELETE(
       return forbidden("Зөвхөн өөрийн нийтлэлээ устгана.");
     }
 
+    // Мөр cascade-аар устна — түүнээс өмнө Drive дээрх хуулбарыг цэвэрлэнэ
+    await dropDocuments(id, []);
     await db.delete(posts).where(eq(posts.id, id));
 
     return NextResponse.json({ ok: true });
