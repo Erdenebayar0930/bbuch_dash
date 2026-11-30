@@ -41,21 +41,32 @@ export type DocAccess = {
   doc: PostDocumentRow | null;
 };
 
+export type PostDocContext = {
+  caller: Caller;
+  postId: string;
+  post: { board: string; status: string; authorUid: string | null; media: PostMediaItem[] };
+  isAdmin: boolean;
+  isAuthor: boolean;
+  /** Самбар аль аймгийнх (null — Нүүр, Санхүү) */
+  aimag: string | null;
+  aimagMember: boolean;
+};
+
+type PostMediaItem = NonNullable<(typeof posts.$inferSelect)["media"]>[number];
+
 /**
- * Нийтлэлийн хавсралтад хандах эрх — posts API-тай ижил дүрэм:
- * хязгаартай самбарт аймгийн харьяалал, зөвшөөрөгдөөгүй нийтлэлд зөвхөн
- * эзэн, админ, зөвшөөрөгч. Хавсралт нь Word/Excel байх ёстой.
+ * Нийтлэлийг харах эрх — posts API-тай ижил дүрэм: хязгаартай самбарт
+ * аймгийн харьяалал, зөвшөөрөгдөөгүй нийтлэлд зөвхөн эзэн, админ, зөвшөөрөгч.
  */
-export async function loadDocAccess(
+export async function loadPostForDocs(
   request: NextRequest,
-  postId: string,
-  path: string
-): Promise<{ error: NextResponse } | { access: DocAccess }> {
+  postId: string
+): Promise<{ error: NextResponse } | { ctx: PostDocContext }> {
   const auth = await requireActiveUser(request);
   if ("error" in auth) return { error: auth.error ?? unauthorized() };
   const { caller } = auth;
 
-  if (!UUID.test(postId) || !path) return { error: badRequest("Хавсралт буруу байна.") };
+  if (!UUID.test(postId)) return { error: badRequest("Нийтлэл буруу байна.") };
 
   const [post] = await db
     .select({ board: posts.board, status: posts.status, authorUid: posts.authorUid, media: posts.media })
@@ -78,7 +89,35 @@ export async function loadDocAccess(
     }
   }
 
-  const file = (post.media ?? []).find((item) => item.kind === "file" && item.path === path);
+  const aimag = isPostBoard(post.board) ? boardAimag(post.board) : null;
+
+  return {
+    ctx: {
+      caller,
+      postId,
+      post: { ...post, media: post.media ?? [] },
+      isAdmin,
+      isAuthor,
+      aimag,
+      aimagMember: !!aimag && (caller.user?.aimags ?? []).includes(aimag),
+    },
+  };
+}
+
+/**
+ * Нийтлэлийн хавсралтад хандах эрх. Хавсралт нь Word/Excel байх ёстой.
+ */
+export async function loadDocAccess(
+  request: NextRequest,
+  postId: string,
+  path: string
+): Promise<{ error: NextResponse } | { access: DocAccess }> {
+  if (!path) return { error: badRequest("Хавсралт буруу байна.") };
+  const loaded = await loadPostForDocs(request, postId);
+  if ("error" in loaded) return loaded;
+  const { ctx } = loaded;
+
+  const file = ctx.post.media.find((item) => item.kind === "file" && item.path === path);
   if (!file || !docKindOf(file.name ?? "")) {
     return { error: badRequest("Зөвхөн Word, Excel хавсралтыг засах боломжтой.") };
   }
@@ -89,21 +128,39 @@ export async function loadDocAccess(
     .where(and(eq(postDocuments.postId, postId), eq(postDocuments.path, path)))
     .limit(1);
 
-  const aimag = isPostBoard(post.board) ? boardAimag(post.board) : null;
-
   return {
     access: {
-      caller,
+      caller: ctx.caller,
       postId,
       path,
       name: file.name ?? "Баримт",
-      canManage: isAuthor || isAdmin,
-      aimag,
-      aimagMember: !!aimag && (caller.user?.aimags ?? []).includes(aimag),
-      authorUid: post.authorUid,
+      canManage: ctx.isAuthor || ctx.isAdmin,
+      aimag: ctx.aimag,
+      aimagMember: ctx.aimagMember,
+      authorUid: ctx.post.authorUid,
       doc: doc ?? null,
     },
   };
+}
+
+/**
+ * Нийтлэлд Word/Excel хавсралт НЭМЭХ эрх — баримт засах эрхтэй хүн: админ,
+ * нийтлэлийн эзэн, самбарын аймгийн гишүүн, эсвэл энэ нийтлэлийн аль нэг
+ * баримтад нэмж засах эрх авсан гишүүн.
+ */
+export async function canAttachDocs(ctx: PostDocContext): Promise<boolean> {
+  if (ctx.isAdmin || ctx.isAuthor || ctx.aimagMember) return true;
+  const [row] = await db
+    .select({ id: postDocuments.id })
+    .from(postDocuments)
+    .where(
+      and(
+        eq(postDocuments.postId, ctx.postId),
+        sql`${postDocuments.editors} @> ${JSON.stringify([ctx.caller.uid])}::jsonb`
+      )
+    )
+    .limit(1);
+  return !!row;
 }
 
 /**

@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { Download, ExternalLink, History, UserPlus, X } from "lucide-react";
+import { Download, ExternalLink, History, Trash2, UserPlus, X } from "lucide-react";
 
 import { apiFetch } from "@/lib/apiClient";
 import { formatDateTime } from "@/lib/dateFormat";
@@ -49,16 +49,18 @@ type PostDocumentPanelProps = {
   path: string;
   name: string;
   onClose: () => void;
+  /** Хавсралтыг устгах — зөвхөн засах эрхтэй хүнд товч гарна (сервер ч шалгана) */
+  onRemove?: () => Promise<void>;
 };
 
 /**
  * Хавсаргасан Word/Excel-ийн цонх: Google-д нээж засах, сүүлийн хувилбарыг
  * татах, засах эрх олгох (эзэн/админ), засварласан хүмүүсийн түүх.
  */
-export default function PostDocumentPanel({ postId, path, name, onClose }: PostDocumentPanelProps) {
+export default function PostDocumentPanel({ postId, path, name, onClose, onRemove }: PostDocumentPanelProps) {
   const [state, setState] = useState<DocState | null>(null);
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState<"" | "open" | "download" | "save">("");
+  const [busy, setBusy] = useState<"" | "open" | "download" | "save" | "remove">("");
   const [editors, setEditors] = useState<DocEditor[]>([]);
   const [dirty, setDirty] = useState(false);
   const [members, setMembers] = useState<Member[]>([]);
@@ -96,7 +98,7 @@ export default function PostDocumentPanel({ postId, path, name, onClose }: PostD
     return () => document.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  const run = async (kind: "open" | "download" | "save", task: () => Promise<void>) => {
+  const run = async (kind: "open" | "download" | "save" | "remove", task: () => Promise<void>) => {
     setBusy(kind);
     setError("");
     try {
@@ -170,6 +172,20 @@ export default function PostDocumentPanel({ postId, path, name, onClose }: PostD
             >
               <Download className="h-4 w-4" strokeWidth={1.8} />
               {busy === "download" ? "Татаж байна..." : state.opened ? "Сүүлийн хувилбар татах" : "Татах"}
+            </button>
+          )}
+          {state?.canEdit && onRemove && (
+            <button
+              type="button"
+              disabled={busy !== ""}
+              onClick={() => {
+                if (!window.confirm(`«${name}» файлыг устгах уу? Google дээрх хуулбар хогийн сав руу орж, 30 хоногийн дотор сэргээж болно.`)) return;
+                void run("remove", onRemove);
+              }}
+              className={`${button} ml-auto border border-error-200 bg-white text-error-600 hover:bg-error-50 dark:border-error-500/30 dark:bg-transparent dark:text-error-400 dark:hover:bg-error-500/10`}
+            >
+              <Trash2 className="h-4 w-4" strokeWidth={1.8} />
+              {busy === "remove" ? "Устгаж байна..." : "Устгах"}
             </button>
           )}
         </div>

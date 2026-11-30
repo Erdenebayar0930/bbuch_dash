@@ -219,6 +219,33 @@ export async function updatePost(uid: string, post: Post, input: PostInput): Pro
   }
 }
 
+/**
+ * Word/Excel хавсралт нэмнэ — зөвхөн баримт засах эрхтэй хүн (сервер шалгана).
+ * Хадгалагдаагүй бол байршуулсан файлыг буцааж устгана.
+ */
+export async function addPostDoc(uid: string, postId: string, file: File): Promise<Post> {
+  const [uploaded] = await uploadAll(uid, [file]);
+  try {
+    const data = await apiFetch<{ post: PostRow }>(`/api/posts/${postId}/attachments`, {
+      method: "POST",
+      body: uploaded,
+    });
+    return toPost(data.post);
+  } catch (error) {
+    await removeFiles([uploaded]);
+    throw error;
+  }
+}
+
+/** Word/Excel хавсралтыг устгана — зөвхөн тэр баримтыг засах эрхтэй хүн */
+export async function removePostDoc(postId: string, path: string): Promise<Post> {
+  const data = await apiFetch<{ post: PostRow }>(
+    `/api/posts/${postId}/attachments?path=${encodeURIComponent(path)}`,
+    { method: "DELETE" }
+  );
+  return toPost(data.post);
+}
+
 /** Нийтлэлийг устгаад файлуудыг нь цэвэрлэнэ. */
 export async function deletePost(post: Post): Promise<void> {
   await apiFetch(`/api/posts/${post.id}`, { method: "DELETE" });

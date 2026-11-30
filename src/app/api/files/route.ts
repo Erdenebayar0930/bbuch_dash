@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 
 import {
@@ -20,6 +21,9 @@ import {
   saveUpload,
 } from "@/lib/api/fileStore";
 import { queueVideo, removeDerived } from "@/lib/api/videoTranscode";
+import { db } from "@/lib/db";
+import { posts } from "@/lib/db/schema";
+import { docKindOf } from "@/lib/docs/drive";
 
 import type { NextRequest } from "next/server";
 
@@ -114,6 +118,20 @@ export async function DELETE(request: NextRequest) {
   if (scope.remove === "admin" || (scope.remove === "owner-or-admin" && !owner)) {
     const admin = await requireAdmin(request);
     if ("error" in admin) return admin.error;
+  }
+
+  /**
+   * Нийтлэлд холбоотой Word/Excel-ийг энд шууд устгахгүй — зөвхөн баримт засах
+   * эрхтэй хүн `/api/posts/<id>/attachments`-аар устгана. Файлыг байршуулсан
+   * хүн дараа нь эрхээ алдсан ч устгаж чадахгүй.
+   */
+  if (target && scopeName === "posts" && docKindOf(target)) {
+    const [linked] = await db
+      .select({ id: posts.id })
+      .from(posts)
+      .where(sql`${posts.media} @> ${JSON.stringify([{ path: target }])}::jsonb`)
+      .limit(1);
+    if (linked) return forbidden("Энэ файл нийтлэлд хавсаргагдсан — нийтлэлээс нь устгана уу.");
   }
 
   try {

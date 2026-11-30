@@ -9,7 +9,7 @@ import CampaignApproversModal from "@/components/finance/CampaignApproversModal"
 import PostAvatar from "@/components/posts/PostAvatar";
 import PostCard from "@/components/posts/PostCard";
 import PostComposer from "@/components/posts/PostComposer";
-import { TAGGABLE_BOARDS, postDateKey, type PostBoard } from "@/data/postOptions";
+import { TAGGABLE_BOARDS, boardAimag, postDateKey, type PostBoard } from "@/data/postOptions";
 import { isAdminRole } from "@/lib/permissions";
 import {
   createPost,
@@ -42,6 +42,8 @@ export default function PostFeed({ board = "home" }: { board?: PostBoard }) {
   const { user } = useUser();
   const isAdmin = isAdminRole(user?.role);
   const tagging = TAGGABLE_BOARDS.has(board);
+  /** Самбарын аймаг — тэр аймгийн гишүүд Word/Excel нэмнэ */
+  const boardAimagKey = boardAimag(board);
 
   const [items, setItems] = useState<Post[]>([]);
   const [queue, setQueue] = useState<Post[]>([]);
@@ -164,6 +166,8 @@ export default function PostFeed({ board = "home" }: { board?: PostBoard }) {
         onOpenImage={setViewerSrc}
         onApprove={canApprove ? () => approve(post) : undefined}
         onReject={canApprove ? (note) => reject(post, note) : undefined}
+        canAttachDocs={own || isAdmin || (!!boardAimagKey && (user?.aimags ?? []).includes(boardAimagKey))}
+        onChanged={place}
       />
     );
   };

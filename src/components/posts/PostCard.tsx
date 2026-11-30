@@ -7,6 +7,7 @@ import {
   Clock,
   Download,
   FilePen,
+  FilePlus2,
   FileText,
   Maximize2,
   MoreHorizontal,
@@ -17,9 +18,11 @@ import {
   X,
 } from "lucide-react";
 
+import { useUser } from "@/app/(auth)/UserProvider";
 import PostAvatar from "@/components/posts/PostAvatar";
 import PostDocumentPanel from "@/components/posts/PostDocumentPanel";
 import { isEditableDoc } from "@/lib/postDocuments";
+import { addPostDoc, removePostDoc } from "@/lib/posts";
 import VideoPlayer from "@/components/posts/VideoPlayer";
 import { formatFileSize, formatPostPeriod, parseVideoLink, postDateKey } from "@/data/postOptions";
 import type { Post } from "@/lib/posts";
@@ -36,7 +39,13 @@ type PostCardProps = {
   onReject?: (note: string) => Promise<void>;
   /** Хавсралтын доор нэмэлт хэсэг — жишээ нь санал асуулга */
   footer?: React.ReactNode;
+  /** Word/Excel хавсралт нэмэх эрх (админ, эзэн, самбарын аймгийн гишүүн) — сервер ч шалгана */
+  canAttachDocs?: boolean;
+  /** Хавсралт нэмэгдэх/устгагдахад шинэчлэгдсэн нийтлэл */
+  onChanged?: (post: Post) => void;
 };
+
+type DocActions = Pick<PostCardProps, "canAttachDocs" | "onChanged">;
 
 /** Үүнээс урт бичвэрийг эхлээд хураангуйлж «Цааш унших» гаргана */
 const COLLAPSE_AT = 220;
@@ -57,7 +66,10 @@ export default function PostCard({
   onApprove,
   onReject,
   footer,
+  canAttachDocs,
+  onChanged,
 }: PostCardProps) {
+  const docActions: DocActions = { canAttachDocs, onChanged };
   const [detailOpen, setDetailOpen] = useState(false);
   const [rejecting, setRejecting] = useState(false);
   const [note, setNote] = useState("");
@@ -222,7 +234,7 @@ export default function PostCard({
       )}
 
       <PostTags post={post} />
-      <PostAttachments post={post} />
+      <PostAttachments post={post} {...docActions} />
 
       {footer}
 
@@ -290,6 +302,7 @@ export default function PostCard({
           onClose={() => setDetailOpen(false)}
           onOpenImage={onOpenImage}
           footer={footer}
+          {...docActions}
         />
       )}
     </article>
@@ -327,12 +340,35 @@ function PostTags({ post }: { post: Post }) {
 /**
  * Хавсаргасан файлууд — дарахад татна. Word/Excel-ийг «Засах» товчоор
  * Google Docs/Sheets-ээр нээж засна, засах эрх ба түүх нь цонхонд (@see PostDocumentPanel).
+ * Word/Excel-ийг зөвхөн баримт засах эрхтэй хүн нэмж, устгана.
  */
-function PostAttachments({ post }: { post: Post }) {
+function PostAttachments({ post, canAttachDocs, onChanged }: { post: Post } & DocActions) {
+  const { user } = useUser();
   const [docPath, setDocPath] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
   const attachments = post.media.filter((item) => item.kind === "file");
-  if (attachments.length === 0) return null;
+  const canAdd = !!canAttachDocs && !!onChanged && post.status !== "rejected" && !!user?.uid;
+  if (attachments.length === 0 && !canAdd) return null;
   const openDoc = attachments.find((file) => file.path === docPath);
+
+  const pick = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file || !user?.uid || !onChanged) return;
+    if (!isEditableDoc(file.name)) {
+      window.alert("Зөвхөн Word, Excel файл нэмнэ.");
+      return;
+    }
+    setAdding(true);
+    try {
+      onChanged(await addPostDoc(user.uid, post.id, file));
+    } catch (err) {
+      window.alert(err instanceof Error ? err.message : "Файл нэмэхэд алдаа гарлаа.");
+    } finally {
+      setAdding(false);
+    }
+  };
 
   return (
     <ul className="flex flex-col gap-2 px-4 pt-3">
@@ -342,6 +378,14 @@ function PostAttachments({ post }: { post: Post }) {
           path={openDoc.path}
           name={openDoc.name || "Баримт"}
           onClose={() => setDocPath(null)}
+          onRemove={
+            onChanged
+              ? async () => {
+                  onChanged(await removePostDoc(post.id, openDoc.path));
+                  setDocPath(null);
+                }
+              : undefined
+          }
         />
       )}
       {attachments.map((file) => {
@@ -396,11 +440,31 @@ function PostAttachments({ post }: { post: Post }) {
           </li>
         );
       })}
+      {canAdd && (
+        <li>
+          <input
+            ref={fileInput}
+            type="file"
+            accept=".doc,.docx,.xls,.xlsx,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            onChange={pick}
+            className="hidden"
+          />
+          <button
+            type="button"
+            disabled={adding}
+            onClick={() => fileInput.current?.click()}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-accent-300 px-3 py-2 text-[13px] font-medium text-accent-700 transition-colors hover:bg-accent-50 disabled:opacity-50 dark:border-accent-500/40 dark:text-accent-300 dark:hover:bg-accent-500/10"
+          >
+            <FilePlus2 className="h-4 w-4" strokeWidth={1.8} />
+            {adding ? "Нэмж байна..." : "Word/Excel нэмэх"}
+          </button>
+        </li>
+      )}
     </ul>
   );
 }
 
-type PostDetailProps = {
+type PostDetailProps = DocActions & {
   post: Post;
   onClose: () => void;
   onOpenImage: (src: string) => void;
@@ -414,7 +478,7 @@ type PostDetailProps = {
  * байж болох тул дотор нь `fixed` давхарга зөв харагдахгүй. Зургийг дарахад
  * ImageViewer (илүү өндөр z) дээр нь нээгдэнэ.
  */
-function PostDetail({ post, onClose, onOpenImage, footer }: PostDetailProps) {
+function PostDetail({ post, onClose, onOpenImage, footer, ...docActions }: PostDetailProps) {
   const images = post.media.filter((item) => item.kind === "image").map((item) => item.url);
   const videos = post.media.filter((item) => item.kind === "video");
   const embed = post.videoLink ? parseVideoLink(post.videoLink) : null;
@@ -514,7 +578,7 @@ function PostDetail({ post, onClose, onOpenImage, footer }: PostDetailProps) {
 
         <div className="mx-auto w-full max-w-3xl">
           <PostTags post={post} />
-          <PostAttachments post={post} />
+          <PostAttachments post={post} {...docActions} />
           {footer}
         </div>
       </div>
