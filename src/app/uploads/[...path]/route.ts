@@ -1,6 +1,11 @@
 import { createReadStream } from "node:fs";
 
+import { sql } from "drizzle-orm";
+
 import { CONTENT_TYPES, statStored } from "@/lib/api/fileStore";
+import { db } from "@/lib/db";
+import { posts } from "@/lib/db/schema";
+import { docKindOf } from "@/lib/docs/drive";
 import { derivedPaths, isSourceVideo, queueVideo, videoReady } from "@/lib/api/videoTranscode";
 
 import type { NextRequest } from "next/server";
@@ -74,6 +79,17 @@ export async function GET(request: NextRequest, context: { params: Promise<{ pat
   const { path } = await context.params;
   const requested = path.join("/");
   if (!(await statStored(requested))) return new Response("Олдсонгүй.", { status: 404 });
+
+  // Нийтлэлийн Word/Excel-ийг хаягаар нь шууд татуулахгүй — эрх шалгадаг
+  // `/api/posts/<id>/documents/download`-аар (зөвхөн эзэн, админ) л татна.
+  if (requested.startsWith("posts/") && docKindOf(requested)) {
+    const [linked] = await db
+      .select({ id: posts.id })
+      .from(posts)
+      .where(sql`${posts.media} @> ${JSON.stringify([{ path: requested }])}::jsonb`)
+      .limit(1);
+    if (linked) return new Response("Татах эрхгүй.", { status: 403 });
+  }
 
   // Эх бичлэгийн хаягаар ирвэл хөрвүүлсэн (утсанд тохирсон) хувилбарыг нь өгнө.
   // Бэлэн болтол эхийг өгч, кэшлүүлэхгүй — дараа нь хөрвүүлсэн нь солигдоно.

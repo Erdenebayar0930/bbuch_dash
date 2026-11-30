@@ -6,7 +6,7 @@ import { NextResponse } from "next/server";
 
 import { forbidden, serverError } from "@/lib/api/auth";
 import { resolveStored } from "@/lib/api/fileStore";
-import { canEditDoc, driveUnavailable, loadDocAccess } from "@/lib/api/postDocuments";
+import { canDownloadDoc, driveUnavailable, loadDocAccess } from "@/lib/api/postDocuments";
 import { EXPORT, exportLatest, type DocKind } from "@/lib/docs/drive";
 
 import type { NextRequest } from "next/server";
@@ -18,8 +18,8 @@ const disposition = (fileName: string, ext: string) =>
   `attachment; filename="document.${ext}"; filename*=UTF-8''${encodeURIComponent(fileName)}`;
 
 /**
- * Баримтыг Word/Excel-ээр татна — ЗӨВХӨН засах эрхтэй (зөвшөөрөгдсөн) гишүүн:
- * эзэн, админ, самбарын аймгийн гишүүн, нэмж эрх олгосон хүн.
+ * Баримтыг Word/Excel-ээр татна — ЗӨВХӨН нийтлэлийн эзэн эсвэл админ.
+ * Бусад нь Google дээр орж засна.
  *
  * Google руу хөрвүүлсэн бол засварууд орсон СҮҮЛИЙН хувилбарыг (Drive export),
  * хараахан нээгдээгүй бол анхны хавсралтыг татна.
@@ -30,7 +30,9 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
   if ("error" in result) return result.error;
   const { access } = result;
 
-  if (!canEditDoc(access)) return forbidden("Татах эрх зөвхөн зөвшөөрөгдсөн гишүүдэд байна.");
+  if (!canDownloadDoc(access)) {
+    return forbidden("Татах эрх зөвхөн нийтлэлийн эзэн, админд байна. Та Google дээр нээж засна уу.");
+  }
 
   const headers = { "Cache-Control": "private, no-store" };
 

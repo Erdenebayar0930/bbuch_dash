@@ -39,13 +39,15 @@ type PostCardProps = {
   onReject?: (note: string) => Promise<void>;
   /** Хавсралтын доор нэмэлт хэсэг — жишээ нь санал асуулга */
   footer?: React.ReactNode;
+  /** Нийтлэлийн Word/Excel-ийг Google-ээр засах боломж (даалгаврын явцад false) */
+  documents?: boolean;
   /** Word/Excel хавсралт нэмэх эрх (админ, эзэн, самбарын аймгийн гишүүн) — сервер ч шалгана */
   canAttachDocs?: boolean;
   /** Хавсралт нэмэгдэх/устгагдахад шинэчлэгдсэн нийтлэл */
   onChanged?: (post: Post) => void;
 };
 
-type DocActions = Pick<PostCardProps, "canAttachDocs" | "onChanged">;
+type DocActions = Pick<PostCardProps, "documents" | "canAttachDocs" | "onChanged">;
 
 /** Үүнээс урт бичвэрийг эхлээд хураангуйлж «Цааш унших» гаргана */
 const COLLAPSE_AT = 220;
@@ -66,10 +68,11 @@ export default function PostCard({
   onApprove,
   onReject,
   footer,
+  documents = true,
   canAttachDocs,
   onChanged,
 }: PostCardProps) {
-  const docActions: DocActions = { canAttachDocs, onChanged };
+  const docActions: DocActions = { documents, canAttachDocs, onChanged };
   const [detailOpen, setDetailOpen] = useState(false);
   const [rejecting, setRejecting] = useState(false);
   const [note, setNote] = useState("");
@@ -342,13 +345,13 @@ function PostTags({ post }: { post: Post }) {
  * Google Docs/Sheets-ээр нээж засна, засах эрх ба түүх нь цонхонд (@see PostDocumentPanel).
  * Word/Excel-ийг зөвхөн баримт засах эрхтэй хүн нэмж, устгана.
  */
-function PostAttachments({ post, canAttachDocs, onChanged }: { post: Post } & DocActions) {
+function PostAttachments({ post, documents = true, canAttachDocs, onChanged }: { post: Post } & DocActions) {
   const { user } = useUser();
   const [docPath, setDocPath] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const attachments = post.media.filter((item) => item.kind === "file");
-  const canAdd = !!canAttachDocs && !!onChanged && post.status !== "rejected" && !!user?.uid;
+  const canAdd = documents && !!canAttachDocs && !!onChanged && post.status !== "rejected" && !!user?.uid;
   if (attachments.length === 0 && !canAdd) return null;
   const openDoc = attachments.find((file) => file.path === docPath);
 
@@ -392,7 +395,7 @@ function PostAttachments({ post, canAttachDocs, onChanged }: { post: Post } & Do
         const name = file.name || "Файл";
         const ext = /\.([a-z0-9]{1,5})$/i.exec(name)?.[1]?.toUpperCase() ?? "ФАЙЛ";
         // Зөвшөөрөгдөөгүй нийтлэлийн хавсралтыг Google руу гаргахгүй
-        const editable = isEditableDoc(name) && post.status !== "rejected";
+        const editable = documents && isEditableDoc(name) && post.status !== "rejected";
         return (
           <li key={file.path} className="flex items-stretch gap-2">
             {editable && (
@@ -411,7 +414,7 @@ function PostAttachments({ post, canAttachDocs, onChanged }: { post: Post } & Do
               download={name}
               target="_blank"
               rel="noopener noreferrer"
-              title={editable ? "Нээх, татах (татах эрх зөвхөн зөвшөөрөгдсөн гишүүдэд)" : "Анхны файлыг татах"}
+              title={editable ? "Google дээр нээж засах (татах эрх зөвхөн эзэн, админд)" : "Анхны файлыг татах"}
               onClick={(event) => {
                 // Word/Excel-ийг шууд татуулахгүй — цонхонд эрхийг шалгаж татна
                 if (!editable) return;

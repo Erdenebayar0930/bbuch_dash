@@ -15,6 +15,8 @@ export type DocState = {
   /** Нийтлэлийн эзэн эсвэл админ — засах эрх олгоно */
   canManage: boolean;
   canEdit: boolean;
+  /** Татах эрх — зөвхөн эзэн, админ */
+  canDownload: boolean;
   /** Самбарын аймаг — тэр аймгийн гишүүд бүгд засна (хоосон бол аймаггүй самбар) */
   aimagLabel: string;
   editors: DocEditor[];

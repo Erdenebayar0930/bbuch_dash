@@ -207,6 +207,38 @@ export async function removeStored(relative: string): Promise<void> {
   await rm(full, { force: true });
 }
 
+/** Хогийн саванд хэдэн хоног хадгалах */
+const TRASH_DAYS = 30;
+
+/**
+ * Файлыг бүрмөсөн устгахын оронд `<uploads>/.trash/<огноо>/` руу зөөнө —
+ * санамсаргүй устгасныг 30 хоногийн дотор серверээс сэргээж болно.
+ * `.trash` нь SCOPES-д байхгүй тул `/uploads`-аар үйлчлэгдэхгүй.
+ * 30 хоногоос хуучин хавтсуудыг энд л цэвэрлэнэ.
+ */
+export async function trashStored(relative: string): Promise<void> {
+  const full = resolveStored(relative);
+  if (!full) throw new UploadError("Файлын зам буруу байна.");
+
+  const trash = path.resolve(uploadRoot(), ".trash");
+  const day = new Date().toISOString().slice(0, 10);
+  const dir = path.join(trash, day);
+  await mkdir(dir, { recursive: true });
+
+  try {
+    await rename(full, path.join(dir, `${Date.now()}__${relative.replaceAll("/", "__")}`));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException)?.code !== "ENOENT") throw error;
+  }
+
+  const cutoff = new Date(Date.now() - TRASH_DAYS * 86_400_000).toISOString().slice(0, 10);
+  for (const name of await readdir(trash).catch(() => [] as string[])) {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(name) && name < cutoff) {
+      await rm(path.join(trash, name), { recursive: true, force: true });
+    }
+  }
+}
+
 /** Хавтсыг бүхэлд нь устгана (профайлын зураг хасах). */
 export async function removeFolder(folder: string): Promise<void> {
   const parts = folder.split("/");

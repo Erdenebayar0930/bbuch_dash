@@ -49,7 +49,7 @@ type PostDocumentPanelProps = {
   path: string;
   name: string;
   onClose: () => void;
-  /** Хавсралтыг устгах — зөвхөн засах эрхтэй хүнд товч гарна (сервер ч шалгана) */
+  /** Хавсралтыг устгах — зөвхөн нийтлэлийн эзэн, админд товч гарна (сервер ч шалгана) */
   onRemove?: () => Promise<void>;
 };
 
@@ -163,7 +163,7 @@ export default function PostDocumentPanel({ postId, path, name, onClose, onRemov
             <ExternalLink className="h-4 w-4" strokeWidth={1.8} />
             {busy === "open" ? "Нээж байна..." : state?.canEdit ? "Нээж засах" : "Нээж харах"}
           </button>
-          {state?.canEdit && (
+          {state?.canDownload && (
             <button
               type="button"
               disabled={busy !== ""}
@@ -174,7 +174,7 @@ export default function PostDocumentPanel({ postId, path, name, onClose, onRemov
               {busy === "download" ? "Татаж байна..." : state.opened ? "Сүүлийн хувилбар татах" : "Татах"}
             </button>
           )}
-          {state?.canEdit && onRemove && (
+          {state?.canManage && onRemove && (
             <button
               type="button"
               disabled={busy !== ""}
@@ -200,7 +200,7 @@ export default function PostDocumentPanel({ postId, path, name, onClose, onRemov
             {state?.aimagLabel
               ? `${state.aimagLabel} — гишүүд бүгд засна. Аймгаас гаднах хүнд энд нэмж эрх олгоно.`
               : "Нийтлэлийн эзэн болон админ үргэлж засна. Бусад нь зөвхөн харна."}{" "}
-            Эрх олгоход тухайн хүний Gmail хаягт шууд нээгдэнэ. Зөвхөн засах эрхтэй хүн татаж авна.
+            Эрх олгоход тухайн хүний Gmail хаягт шууд нээгдэнэ. Татах эрх зөвхөн эзэн, админд — бусад нь Google дээр орж засна.
           </p>
 
           <ul className="mt-2 flex flex-wrap gap-1.5">

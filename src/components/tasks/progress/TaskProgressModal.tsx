@@ -229,6 +229,7 @@ export default function TaskProgressModal({ task, onClose }: { task: Task | null
                           post={asPost(update)}
                           canEdit={false}
                           canDelete={own || isAdmin}
+                          documents={false}
                           onEdit={() => {}}
                           onDelete={() => remove(update)}
                           onOpenImage={setViewerSrc}

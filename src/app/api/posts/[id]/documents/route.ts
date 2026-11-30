@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { badRequest, forbidden, serverError } from "@/lib/api/auth";
 import { resolveStored } from "@/lib/api/fileStore";
 import {
+  canDownloadDoc,
   canEditDoc,
   driveUnavailable,
   loadDocAccess,
@@ -81,6 +82,7 @@ export async function GET(request: NextRequest, context: Params) {
       opened: Boolean(doc),
       canManage: access.canManage,
       canEdit: canEditDoc(access),
+      canDownload: canDownloadDoc(access),
       /** Энэ аймгийн гишүүд бүгд засна — цонхонд тайлбарлана */
       aimagLabel: access.aimag ? (AIMAGS.find((item) => item.value === access.aimag)?.label ?? "") : "",
       editors: (doc?.editors ?? []).map((uid) => ({

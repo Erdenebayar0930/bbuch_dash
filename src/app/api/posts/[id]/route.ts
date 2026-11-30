@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 
 import { NO_REVIEW_BOARDS, TAGGABLE_BOARDS, isPostBoard } from "@/data/postOptions";
 import { badRequest, forbidden, requireActiveUser, serverError } from "@/lib/api/auth";
-import { removeStored } from "@/lib/api/fileStore";
+import { trashStored } from "@/lib/api/fileStore";
 import { periodDate, readPost, readPostRow } from "@/lib/api/postInput";
 import { canApprovePosts, notifyPostApprovers, readPostApprovers } from "@/lib/api/postReview";
 import { db } from "@/lib/db";
@@ -107,7 +107,7 @@ export async function PATCH(
     // Бусдын нэмсэн Word/Excel-ийг эзэн хасвал — клиент тэр файлыг устгах эрхгүй тул сервер цэвэрлэнэ
     for (const item of existing.media ?? []) {
       if (!keptPaths.includes(item.path) && !item.path.startsWith(`posts/${caller.uid}/`)) {
-        await removeStored(item.path).catch((error) => console.error("Хасагдсан файлыг устгаж чадсангүй:", error));
+        await trashStored(item.path).catch((error) => console.error("Хасагдсан файлыг устгаж чадсангүй:", error));
       }
     }
 
@@ -138,11 +138,12 @@ export async function DELETE(
     // Мөр cascade-аар устна — түүнээс өмнө Drive дээрх хуулбарыг цэвэрлэнэ
     await dropDocuments(id, []);
     await db.delete(posts).where(eq(posts.id, id));
+    console.log("[posts] нийтлэл устгав", { post: id, by: caller.uid, files: (existing.media ?? []).length });
 
     // Бусдын нэмсэн хавсралтыг клиент устгах эрхгүй — сервер цэвэрлэнэ
     for (const item of existing.media ?? []) {
       if (!item.path.startsWith(`posts/${caller.uid}/`)) {
-        await removeStored(item.path).catch((error) => console.error("Хавсралтын файлыг устгаж чадсангүй:", error));
+        await trashStored(item.path).catch((error) => console.error("Хавсралтын файлыг устгаж чадсангүй:", error));
       }
     }
 

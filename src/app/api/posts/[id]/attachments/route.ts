@@ -3,9 +3,9 @@ import { NextResponse } from "next/server";
 
 import { MAX_POST_FILE_NAME, MAX_POST_MEDIA } from "@/data/postOptions";
 import { badRequest, forbidden, serverError } from "@/lib/api/auth";
-import { removeStored, statStored } from "@/lib/api/fileStore";
+import { statStored, trashStored } from "@/lib/api/fileStore";
 import { readPostRow } from "@/lib/api/postInput";
-import { canAttachDocs, canEditDoc, loadDocAccess, loadPostForDocs } from "@/lib/api/postDocuments";
+import { canAttachDocs, loadDocAccess, loadPostForDocs } from "@/lib/api/postDocuments";
 import { db } from "@/lib/db";
 import { postDocuments, posts } from "@/lib/db/schema";
 import { docKindOf, trashDriveFile } from "@/lib/docs/drive";
@@ -68,8 +68,10 @@ export async function POST(request: NextRequest, context: Params) {
 }
 
 /**
- * Word/Excel хавсралтыг устгана — ЗӨВХӨН тэр баримтыг засах эрхтэй хүн.
- * Google дээрх хуулбар хогийн сав руу (30 хоног сэргээж болно), сервер дээрх файл устна.
+ * Word/Excel хавсралтыг устгана — ЗӨВХӨН нийтлэлийн эзэн эсвэл админ.
+ * Засах эрхтэй бусад хүн (аймгийн гишүүн, нэмж эрх авсан) устгахгүй.
+ * Google дээрх хуулбар Drive-ийн хогийн сав руу, сервер дээрх файл
+ * `.trash` руу — хоёулаа 30 хоногийн дотор сэргээгдэнэ.
  */
 export async function DELETE(request: NextRequest, context: Params) {
   const { id } = await context.params;
@@ -78,8 +80,8 @@ export async function DELETE(request: NextRequest, context: Params) {
   if ("error" in result) return result.error;
   const { access } = result;
 
-  if (!canEditDoc(access)) {
-    return forbidden("Word, Excel файлыг зөвхөн админ эсвэл засах эрхтэй хүн устгана.");
+  if (!access.canManage) {
+    return forbidden("Хавсралтыг зөвхөн нийтлэлийн эзэн эсвэл админ устгана.");
   }
 
   try {
@@ -99,7 +101,8 @@ export async function DELETE(request: NextRequest, context: Params) {
       .returning({ driveFileId: postDocuments.driveFileId });
     await Promise.all(removed.map((doc) => trashDriveFile(doc.driveFileId)));
 
-    await removeStored(path).catch((error) => console.error("Хавсралтын файлыг устгаж чадсангүй:", error));
+    await trashStored(path).catch((error) => console.error("Хавсралтын файлыг хогийн сав руу зөөж чадсангүй:", error));
+    console.log("[attachments] устгав", { post: id, path, name: access.name, by: access.caller.uid });
 
     return NextResponse.json({ post: await readPostRow(id) });
   } catch (error) {

@@ -19,6 +19,7 @@ import {
   removeFolder,
   removeStored,
   saveUpload,
+  trashStored,
 } from "@/lib/api/fileStore";
 import { queueVideo, removeDerived } from "@/lib/api/videoTranscode";
 import { db } from "@/lib/db";
@@ -135,7 +136,12 @@ export async function DELETE(request: NextRequest) {
   }
 
   try {
-    if (target) {
+    if (target && scopeName === "posts") {
+      // Нийтлэлийн файл — бүрмөсөн биш, 30 хоног хогийн саванд
+      await trashStored(target);
+      await removeDerived(target);
+      console.log("[files] хогийн сав руу", { path: target, by: caller.uid });
+    } else if (target) {
       await removeStored(target);
       await removeDerived(target);
     }

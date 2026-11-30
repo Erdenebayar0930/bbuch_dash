@@ -171,6 +171,12 @@ export const canEditDoc = (access: DocAccess) =>
   access.canManage || access.aimagMember || (access.doc?.editors ?? []).includes(access.caller.uid);
 
 /**
+ * Татах эрх — ЗӨВХӨН нийтлэлийн эзэн эсвэл админ. Бусад засах эрхтэй хүн
+ * (аймгийн гишүүн, нэмж эрх авсан) Google дээр орж засна, татахгүй.
+ */
+export const canDownloadDoc = (access: DocAccess) => access.canManage;
+
+/**
  * Google Drive-ийн холболтын алдаа (холбоогүй, зөвшөөрөл хүчингүй) — хэрэглэгчид
  * ерөнхий «алдаа гарлаа»-гийн оронд ойлгомжтой тайлбар (503) буцаана.
  */
