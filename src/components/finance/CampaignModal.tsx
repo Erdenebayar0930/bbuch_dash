@@ -4,7 +4,7 @@ import React, { useEffect, useState } from "react";
 
 import { Modal } from "@/components/ui/modal";
 import { campaignBoards, type CampaignBoardKey } from "@/data/campaignBoards";
-import { CAMPAIGN_ACCOUNT, bankLabel, formatAccountNumber } from "@/data/donationAccounts";
+import { CAMPAIGN_ACCOUNT, LAND_TITHE_ACCOUNT, bankLabel, formatAccountNumber } from "@/data/donationAccounts";
 import { useDonationAccounts } from "@/hooks/useDonationAccounts";
 import { aimags as aimagOptions } from "@/data/profileOptions";
 import {
@@ -72,7 +72,11 @@ export default function CampaignModal({
   const info = campaignBoards[board];
   const Genitive = info.genitive.charAt(0).toUpperCase() + info.genitive.slice(1);
   const [form, setForm] = useState<CampaignInput>(empty);
-  const { accounts } = useDonationAccounts();
+  const { accounts: allAccounts } = useDonationAccounts();
+  // «1/10 ба өргөл», «Газрын 1/10» данс хандивын аянд сонгогдохгүй — өөрсдийн хуудастай
+  const accounts = allAccounts.filter(
+    (item) => !item.isTithe && item.number !== LAND_TITHE_ACCOUNT.number
+  );
   /** Зорилтот дүнтэй эсэх — заавал биш */
   const [hasTarget, setHasTarget] = useState(false);
   const [saving, setSaving] = useState(false);
