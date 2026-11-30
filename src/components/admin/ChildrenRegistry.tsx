@@ -48,6 +48,24 @@ type ChildEntry = DirectoryChild & {
   duplicate: DuplicateState;
 };
 
+/** Эцэг эхийг эцгийг нь эхэнд — эрэгтэй, тодорхойгүй, эмэгтэй гэсэн дарааллаар */
+const GENDER_ORDER: Record<string, number> = { male: 0, female: 2 };
+const fatherFirst = (parents: DirectoryUser[]) =>
+  [...parents].sort((a, b) => (GENDER_ORDER[a.gender] ?? 1) - (GENDER_ORDER[b.gender] ?? 1));
+
+/**
+ * «Эцэг эх» баганын мөрүүд — эцэг нь дээрээ. Ганц эцэг эх бүртгэсэн бол
+ * профайл дахь эхнэр/нөхрийн нэрийг нэмнэ: бүртгэсэн нь эх бол нөхрийнх
+ * нь нэр (эцэг) дээр, эцэг бол эхнэрийнх нь доор.
+ */
+function parentRows(parents: DirectoryUser[]): { parent?: DirectoryUser; name: string }[] {
+  const rows = fatherFirst(parents).map((parent) => ({ parent, name: "" }));
+  const only = parents.length === 1 ? parents[0] : null;
+  const spouse = only?.spouse_name?.trim();
+  if (!only || !spouse) return rows;
+  return only.gender === "female" ? [{ name: spouse }, ...rows] : [...rows, { name: spouse }];
+}
+
 /** Нэрийг харьцуулахад — том жижиг үсэг, илүү зай хамаарахгүй */
 const normalizeName = (name: string) =>
   name.trim().toLowerCase().replace(/\s+/g, " ");
@@ -464,23 +482,24 @@ export default function ChildrenRegistry() {
                     {child.age ?? "—"}
                   </td>
                   <td className="px-4 py-3">
-                    {child.parents.map((parent) => (
-                      <Link
-                        key={parent.uid}
-                        href={`/users/directory/${encodeURIComponent(parent.uid)}`}
-                        className="block text-gray-900 hover:text-accent-600 dark:text-white/90 dark:hover:text-accent-400"
-                      >
-                        {fullNameOf(parent) ?? parent.email}
-                      </Link>
-                    ))}
-                    {child.parents.length === 1 && child.parents[0].spouse_name && (
-                      <p className="text-theme-xs text-gray-500">
-                        {child.parents[0].spouse_name}
-                      </p>
+                    {parentRows(child.parents).map((row) =>
+                      row.parent ? (
+                        <Link
+                          key={row.parent.uid}
+                          href={`/users/directory/${encodeURIComponent(row.parent.uid)}`}
+                          className="block text-gray-900 hover:text-accent-600 dark:text-white/90 dark:hover:text-accent-400"
+                        >
+                          {fullNameOf(row.parent) ?? row.parent.email}
+                        </Link>
+                      ) : (
+                        <p key={`spouse-${row.name}`} className="text-theme-xs text-gray-500">
+                          {row.name}
+                        </p>
+                      )
                     )}
                   </td>
                   <td className="px-4 py-3 text-gray-700 dark:text-gray-300">
-                    {child.parents
+                    {fatherFirst(child.parents)
                       .map((parent) => parent.phone)
                       .filter(Boolean)
                       .join(", ") || "—"}
