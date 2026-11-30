@@ -9,6 +9,7 @@ import {
   loadDocAccess,
   namesByEmail,
   namesByUid,
+  saveGrant,
   type DocAccess,
   type PostDocumentRow,
 } from "@/lib/api/postDocuments";
@@ -20,6 +21,8 @@ import {
   grantAccess,
   importToDrive,
   listRevisions,
+  restrictCopy,
+  revokeAccess,
   updateAccess,
   type DocKind,
 } from "@/lib/docs/drive";
@@ -33,6 +36,9 @@ export const dynamic = "force-dynamic";
 
 type Params = { params: Promise<{ id: string }> };
 type Grant = PostDocumentRow["grants"][string];
+
+/** Шинээр хөрвүүлсэн эсэх — хуучин баримтад «харагч татахгүй» тохиргоог нэг удаа тавина */
+const restricted = new Set<string>();
 
 /** Нэг нийтлэлд олон баримт байж болно — хавсралтыг `path`-аар ялгана */
 const readPath = (request: NextRequest) => request.nextUrl.searchParams.get("path") ?? "";
@@ -120,19 +126,6 @@ async function ensureDoc(access: DocAccess): Promise<PostDocumentRow> {
   return existing;
 }
 
-/** Нэг гишүүний Drive эрхийг хадгална — jsonb_set: зэрэг нээсэн бусдынхыг дарахгүй */
-async function saveGrant(docId: string, uid: string, grant: Grant): Promise<PostDocumentRow> {
-  const [row] = await db
-    .update(postDocuments)
-    .set({
-      grants: sql`jsonb_set(${postDocuments.grants}, ${`{${uid}}`}::text[], ${JSON.stringify(grant)}::jsonb, true)`,
-      updatedAt: new Date(),
-    })
-    .where(eq(postDocuments.id, docId))
-    .returning();
-  return row;
-}
-
 /**
  * Баримтыг нээнэ: Google руу хөрвүүлсэн эсэхийг баталгаажуулаад, нээж буй
  * гишүүний и-мэйлд эрх (засах эсвэл зөвхөн харах) олгож холбоосыг буцаана.
@@ -152,7 +145,14 @@ export async function POST(request: NextRequest, context: Params) {
     const role: Grant["role"] = canEditDoc({ ...access, doc }) ? "writer" : "reader";
     const grant = doc.grants[access.caller.uid];
 
+    if (!restricted.has(doc.driveFileId)) {
+      await restrictCopy(doc.driveFileId);
+      restricted.add(doc.driveFileId);
+    }
+
     if (!grant || grant.email !== email) {
+      // И-мэйлээ сольсон бол хуучин хаягийн эрхийг хаана
+      if (grant) await revokeAccess(doc.driveFileId, grant.permissionId);
       const permissionId = await grantAccess(doc.driveFileId, email, role);
       doc = await saveGrant(doc.id, access.caller.uid, { email, permissionId, role });
     } else if (grant.role !== role) {
@@ -210,10 +210,44 @@ export async function PUT(request: NextRequest, context: Params) {
 
     const grants = { ...doc.grants };
     for (const [uid, grant] of Object.entries(grants)) {
-      const role: Grant["role"] = editors.includes(uid) || alwaysWriter.has(uid) ? "writer" : "reader";
-      if (grant.role !== role) {
-        await updateAccess(doc.driveFileId, grant.permissionId, role);
-        grants[uid] = { ...grant, role };
+      const writer = editors.includes(uid) || alwaysWriter.has(uid);
+      if (writer && grant.role !== "writer") {
+        await updateAccess(doc.driveFileId, grant.permissionId, "writer");
+        grants[uid] = { ...grant, role: "writer" };
+      } else if (!writer && grant.role === "writer") {
+        // Эрх хасагдсан — Drive зөвшөөрлийг бүрмөсөн хаана (Drive-д нь харагдахгүй).
+        // Нийтлэлийг харах эрхтэй бол дараа нээхэд зөвхөн харах эрх авна.
+        await revokeAccess(doc.driveFileId, grant.permissionId);
+        delete grants[uid];
+      }
+    }
+
+    /**
+     * Шинээр эрх авсан гишүүдийн Gmail хаягт ШУУД засах эрх олгоно — нээхийг
+     * хүлээхгүй, баримт тэдний Google Drive-ийн «Shared with me»-д гарна.
+     * Google данс биш и-мэйлтэйг алгасаж, анхааруулга буцаана.
+     */
+    const pending = editors.filter((uid) => !grants[uid]);
+    const warnings: string[] = [];
+    if (pending.length > 0) {
+      const emails = await db
+        .select({ uid: users.uid, email: users.email })
+        .from(users)
+        .where(inArray(users.uid, pending));
+      for (const { uid, email: raw } of emails) {
+        const email = (raw ?? "").trim().toLowerCase();
+        const name = known.get(uid) || email;
+        if (!email) {
+          warnings.push(`${name}: бүртгэлд и-мэйл алга.`);
+          continue;
+        }
+        try {
+          const permissionId = await grantAccess(doc.driveFileId, email, "writer");
+          grants[uid] = { email, permissionId, role: "writer" };
+        } catch (error) {
+          if (!(error instanceof GoogleAccountError)) throw error;
+          warnings.push(`${name}: ${email} нь Google данс биш тул эрх олгогдсонгүй.`);
+        }
       }
     }
 
@@ -222,7 +256,10 @@ export async function PUT(request: NextRequest, context: Params) {
       .set({ editors, grants, updatedAt: new Date() })
       .where(eq(postDocuments.id, doc.id));
 
-    return NextResponse.json({ editors: editors.map((uid) => ({ uid, name: known.get(uid) ?? "" })) });
+    return NextResponse.json({
+      editors: editors.map((uid) => ({ uid, name: known.get(uid) ?? "" })),
+      warnings,
+    });
   } catch (error) {
     return driveUnavailable(error) ?? serverError(error, "Засах эрх хадгалахад алдаа гарлаа");
   }

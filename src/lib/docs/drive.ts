@@ -84,6 +84,8 @@ export async function importToDrive(localPath: string, name: string): Promise<{ 
     mimeType: GOOGLE_TYPE[meta.kind],
     // Засагчид Google дотроос дур мэдэн хуваалцахгүй — эрхийг апп л удирдана
     writersCanShare: false,
+    // Зөвхөн харах эрхтэй хүн Google дотроос татах, хэвлэх, хуулах боломжгүй
+    copyRequiresWriterPermission: true,
   });
 
   const body = Buffer.concat([
@@ -147,6 +149,18 @@ export class GoogleAccountError extends Error {
     );
     this.name = "GoogleAccountError";
   }
+}
+
+/**
+ * Өмнө нь үүссэн баримтад ч «зөвхөн харагч татахгүй» тохиргоог тавина.
+ * Аль хэдийн тавигдсан бол Drive өөрчлөхгүй — давтан дуудахад аюулгүй.
+ */
+export async function restrictCopy(fileId: string) {
+  await call(`/files/${fileId}?supportsAllDrives=true&fields=id`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ copyRequiresWriterPermission: true, writersCanShare: false }),
+  });
 }
 
 export async function updateAccess(fileId: string, permissionId: string, role: "reader" | "writer") {

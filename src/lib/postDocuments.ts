@@ -32,9 +32,12 @@ export const openDoc = (postId: string, path: string) =>
   apiFetch<{ url: string; role: "reader" | "writer" }>(base(postId), { method: "POST", body: { path } });
 
 export const saveDocEditors = (postId: string, path: string, editors: string[]) =>
-  apiFetch<{ editors: DocEditor[] }>(base(postId), { method: "PUT", body: { path, editors } });
+  apiFetch<{ editors: DocEditor[]; warnings?: string[] }>(base(postId), {
+    method: "PUT",
+    body: { path, editors },
+  });
 
-/** Засварууд орсон сүүлийн хувилбарыг Word/Excel-ээр татна */
+/** Word/Excel-ээр татна — зөвхөн засах эрхтэй гишүүн (засагдсан бол сүүлийн хувилбар) */
 export async function downloadLatestDoc(postId: string, path: string, fallbackName: string) {
   await auth.authStateReady();
   const currentUser = auth.currentUser;

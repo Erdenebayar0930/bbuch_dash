@@ -1,7 +1,12 @@
 import { NextResponse } from "next/server";
 
 import { getPublicOrigin } from "@/lib/config";
-import { accountEmail, ensureFolder, exchangeCode } from "@/lib/backup/drive";
+import {
+  accountEmail,
+  BACKUP_FOLDER_NAME,
+  ensureFolder,
+  exchangeCode,
+} from "@/lib/backup/drive";
 import {
   DRIVE_KEYS,
   getSetting,
@@ -13,9 +18,6 @@ import type { NextRequest } from "next/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-/** Нөөцлөлт хадгалах фолдерын нэр — Drive дээр ингэж харагдана */
-const FOLDER_NAME = "ББУЧ — нөөцлөлт";
 
 /** `state` хэдэн хугацаанд хүчинтэй вэ */
 const STATE_TTL_MS = 15 * 60_000;
@@ -90,7 +92,7 @@ export async function GET(request: NextRequest) {
      * Энэ бол тохиргоог хамгийн ихээр хялбарчилсан алхам: Drive рүү орж,
      * фолдер үүсгээд, хаягийн мөрнөөс ID хуулах шаардлагагүй болно.
      */
-    const folder = await ensureFolder(accessToken, FOLDER_NAME);
+    const folder = await ensureFolder(accessToken, BACKUP_FOLDER_NAME);
     const account = await accountEmail(accessToken);
 
     await setSettings({

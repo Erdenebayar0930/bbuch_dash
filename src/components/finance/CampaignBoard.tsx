@@ -263,7 +263,13 @@ export default function CampaignBoard({ board = "donation" }: CampaignBoardProps
         <div className="min-w-0 flex-1">
           <p className="text-theme-xs text-gray-500 dark:text-gray-400">
             {label}
-            {hint && <span className="hidden sm:inline"> · {hint}</span>}
+            {/* Утсан дээр банк, эзэмшигчийг доор нь тусдаа мөрөнд — нуухгүй */}
+            {hint && (
+              <span className="block break-words font-medium text-gray-700 sm:inline sm:font-normal sm:text-gray-500 dark:text-gray-300 sm:dark:text-gray-400">
+                <span className="hidden sm:inline"> · </span>
+                {hint}
+              </span>
+            )}
           </p>
           <p className="truncate font-mono text-theme-sm font-bold text-gray-900 dark:text-white">
             {display}

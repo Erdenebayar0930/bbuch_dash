@@ -63,6 +63,7 @@ export default function PostDocumentPanel({ postId, path, name, onClose }: PostD
   const [dirty, setDirty] = useState(false);
   const [members, setMembers] = useState<Member[]>([]);
   const [query, setQuery] = useState("");
+  const [warnings, setWarnings] = useState<string[]>([]);
 
   const load = useCallback(async () => {
     setError("");
@@ -160,7 +161,7 @@ export default function PostDocumentPanel({ postId, path, name, onClose }: PostD
             <ExternalLink className="h-4 w-4" strokeWidth={1.8} />
             {busy === "open" ? "Нээж байна..." : state?.canEdit ? "Нээж засах" : "Нээж харах"}
           </button>
-          {state?.opened && (
+          {state?.canEdit && (
             <button
               type="button"
               disabled={busy !== ""}
@@ -168,7 +169,7 @@ export default function PostDocumentPanel({ postId, path, name, onClose }: PostD
               className={`${button} border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 dark:border-white/10 dark:bg-white/[0.03] dark:text-gray-300`}
             >
               <Download className="h-4 w-4" strokeWidth={1.8} />
-              {busy === "download" ? "Татаж байна..." : "Сүүлийн хувилбар татах"}
+              {busy === "download" ? "Татаж байна..." : state.opened ? "Сүүлийн хувилбар татах" : "Татах"}
             </button>
           )}
         </div>
@@ -182,7 +183,8 @@ export default function PostDocumentPanel({ postId, path, name, onClose }: PostD
           <p className="mt-0.5 text-theme-xs text-gray-500 dark:text-gray-400">
             {state?.aimagLabel
               ? `${state.aimagLabel} — гишүүд бүгд засна. Аймгаас гаднах хүнд энд нэмж эрх олгоно.`
-              : "Нийтлэлийн эзэн болон админ үргэлж засна. Бусад нь зөвхөн харна."}
+              : "Нийтлэлийн эзэн болон админ үргэлж засна. Бусад нь зөвхөн харна."}{" "}
+            Эрх олгоход тухайн хүний Gmail хаягт шууд нээгдэнэ. Зөвхөн засах эрхтэй хүн татаж авна.
           </p>
 
           <ul className="mt-2 flex flex-wrap gap-1.5">
@@ -257,7 +259,8 @@ export default function PostDocumentPanel({ postId, path, name, onClose }: PostD
                     disabled={busy !== ""}
                     onClick={() =>
                       run("save", async () => {
-                        await saveDocEditors(postId, path, editors.map((editor) => editor.uid));
+                        const saved = await saveDocEditors(postId, path, editors.map((editor) => editor.uid));
+                        setWarnings(saved.warnings ?? []);
                         await load();
                       })
                     }
@@ -270,6 +273,14 @@ export default function PostDocumentPanel({ postId, path, name, onClose }: PostD
             </div>
           )}
         </section>
+
+        {warnings.length > 0 && (
+          <ul className="mt-3 space-y-1 rounded-lg bg-warning-50 px-3 py-2 text-theme-xs text-warning-700 dark:bg-warning-500/10 dark:text-warning-400">
+            {warnings.map((warning) => (
+              <li key={warning}>{warning}</li>
+            ))}
+          </ul>
+        )}
 
         {/* Засварын түүх — Google Drive-ийн хувилбарууд */}
         <section className="mt-6">

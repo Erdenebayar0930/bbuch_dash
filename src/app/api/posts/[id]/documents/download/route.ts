@@ -1,7 +1,12 @@
+import { createReadStream } from "node:fs";
+import { stat } from "node:fs/promises";
+import { Readable } from "node:stream";
+
 import { NextResponse } from "next/server";
 
-import { serverError } from "@/lib/api/auth";
-import { driveUnavailable, loadDocAccess } from "@/lib/api/postDocuments";
+import { forbidden, serverError } from "@/lib/api/auth";
+import { resolveStored } from "@/lib/api/fileStore";
+import { canEditDoc, driveUnavailable, loadDocAccess } from "@/lib/api/postDocuments";
 import { EXPORT, exportLatest, type DocKind } from "@/lib/docs/drive";
 
 import type { NextRequest } from "next/server";
@@ -9,9 +14,15 @@ import type { NextRequest } from "next/server";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+const disposition = (fileName: string, ext: string) =>
+  `attachment; filename="document.${ext}"; filename*=UTF-8''${encodeURIComponent(fileName)}`;
+
 /**
- * Засварууд орсон СҮҮЛИЙН хувилбарыг Word/Excel-ээр татна (Drive export).
- * Хараахан нээгдээгүй баримт бол анхны хавсралтыг шууд татна — клиент мэднэ.
+ * Баримтыг Word/Excel-ээр татна — ЗӨВХӨН засах эрхтэй (зөвшөөрөгдсөн) гишүүн:
+ * эзэн, админ, самбарын аймгийн гишүүн, нэмж эрх олгосон хүн.
+ *
+ * Google руу хөрвүүлсэн бол засварууд орсон СҮҮЛИЙН хувилбарыг (Drive export),
+ * хараахан нээгдээгүй бол анхны хавсралтыг татна.
  */
 export async function GET(request: NextRequest, context: { params: Promise<{ id: string }> }) {
   const { id } = await context.params;
@@ -19,22 +30,38 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
   if ("error" in result) return result.error;
   const { access } = result;
 
-  if (!access.doc) return NextResponse.json({ error: "Баримт засагдаагүй байна." }, { status: 404 });
+  if (!canEditDoc(access)) return forbidden("Татах эрх зөвхөн зөвшөөрөгдсөн гишүүдэд байна.");
+
+  const headers = { "Cache-Control": "private, no-store" };
 
   try {
+    if (!access.doc) {
+      const local = resolveStored(access.path);
+      if (!local) return NextResponse.json({ error: "Хавсралтын файл олдсонгүй." }, { status: 404 });
+      const { size } = await stat(local);
+      const ext = /\.([a-z0-9]{1,5})$/i.exec(access.name)?.[1]?.toLowerCase() ?? "bin";
+      return new NextResponse(Readable.toWeb(createReadStream(local)) as ReadableStream, {
+        headers: {
+          ...headers,
+          "Content-Type": "application/octet-stream",
+          "Content-Length": String(size),
+          "Content-Disposition": disposition(access.name, ext),
+        },
+      });
+    }
+
     const kind = access.doc.kind as DocKind;
     const upstream = await exportLatest(access.doc.driveFileId, kind);
     const base = access.name.replace(/\.[a-z0-9]{1,5}$/i, "") || "Баримт";
-    const fileName = `${base}.${EXPORT[kind].ext}`;
 
     return new NextResponse(upstream.body, {
       headers: {
+        ...headers,
         "Content-Type": EXPORT[kind].type,
-        "Content-Disposition": `attachment; filename="document.${EXPORT[kind].ext}"; filename*=UTF-8''${encodeURIComponent(fileName)}`,
-        "Cache-Control": "private, no-store",
+        "Content-Disposition": disposition(`${base}.${EXPORT[kind].ext}`, EXPORT[kind].ext),
       },
     });
   } catch (error) {
-    return driveUnavailable(error) ?? serverError(error, "Сүүлийн хувилбарыг татаж чадсангүй");
+    return driveUnavailable(error) ?? serverError(error, "Баримтыг татаж чадсангүй");
   }
 }

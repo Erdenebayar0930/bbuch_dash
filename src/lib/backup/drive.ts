@@ -2,7 +2,10 @@ import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import { Readable } from "node:stream";
 
-import { DRIVE_KEYS, getSetting } from "./settings";
+import { DRIVE_KEYS, getSetting, setSettings } from "./settings";
+
+/** Нөөцлөлтийн фолдерын нэр — Drive дээр ингэж харагдана */
+export const BACKUP_FOLDER_NAME = "bbuch-нөөцлөлт";
 
 /**
  * Google Drive-ийн хамгийн бага клиент — REST API руу шууд.
@@ -379,6 +382,26 @@ export async function ensureFolder(
   }
 
   return (await created.json()) as { id: string; name: string };
+}
+
+/**
+ * Холбогдсон фолдерын нэрийг `BACKUP_FOLDER_NAME` болгож жигдэлнэ.
+ *
+ * Фолдерыг ID-гаар нь хадгалдаг тул хуучин нэрээр («Бид туслая — нөөцлөлт»,
+ * «ББУЧ — нөөцлөлт») үүссэн фолдер дахин холбохгүйгээр Drive дээр шинэ
+ * нэрээ авна. Нэр аль хэдийн зөв бол юу ч хийхгүй.
+ */
+export async function syncBackupFolderName(): Promise<void> {
+  const config = await requireConfig();
+  const current = await getSetting(DRIVE_KEYS.folderName);
+  if (current === BACKUP_FOLDER_NAME) return;
+
+  await call(`/files/${config.folderId}?supportsAllDrives=true&fields=id,name`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name: BACKUP_FOLDER_NAME }),
+  });
+  await setSettings({ [DRIVE_KEYS.folderName]: BACKUP_FOLDER_NAME });
 }
 
 /** Холбогдсон Google дансны и-мэйл — дэлгэцэд харуулна */

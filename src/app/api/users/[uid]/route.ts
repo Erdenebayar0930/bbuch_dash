@@ -11,6 +11,7 @@ import {
 import { aimags, isValidOption } from "@/data/profileOptions";
 import { syncUserClaims } from "@/lib/api/claims";
 import { notifyUsers } from "@/lib/api/notify";
+import { syncMemberDocAccess } from "@/lib/api/postDocuments";
 import { db } from "@/lib/db";
 import { adminAuth } from "@/lib/firebaseAdmin";
 import {
@@ -328,6 +329,14 @@ export async function PATCH(
       });
     }
 
+    // Аймаг, эрх, төлөв өөрчлөгдвөл Google Docs/Sheets баримтын эрхийг дахин
+    // тооцно — аймгаасаа гарсан хүний засах эрх хаагдаж, Drive-д нь харагдахаа болино.
+    if (patch.aimags !== undefined || patch.role !== undefined || patch.status !== undefined) {
+      await syncMemberDocAccess(uid).catch((error) =>
+        console.error("Баримтын эрхийг шинэчилж чадсангүй:", error)
+      );
+    }
+
     // Мэдэгдэл илгээх эрх өөрчлөгдвөл тэр хүнд шууд мэдэгдэнэ. Push ирмэгц
     // клиент профайлаа дахин уншдаг тул цэс нь 60 секундын шалгалтыг
     // хүлээлгүй тэр даруй шинэчлэгдэнэ. Админд эрх нь үргэлж нээлттэй тул
@@ -399,6 +408,11 @@ export async function DELETE(
     if (denied && !denied.allowed) return forbidden(denied.reason);
 
     await db.delete(users).where(eq(users.uid, uid));
+
+    // Устгагдсан гишүүний Google Docs/Sheets эрхийг бүгдийг хаана
+    await syncMemberDocAccess(uid).catch((error) =>
+      console.error("Баримтын эрхийг цуцалж чадсангүй:", error)
+    );
 
     // Firebase бүртгэлийг ч устгана — эс бөгөөс тэр хүн дахин нэвтрэхэд
     // "профайлгүй" гэж шинэ мөр (pending) үүснэ. Сан аль хэдийн цэвэрлэгдсэн

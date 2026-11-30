@@ -5,6 +5,7 @@ import { join } from "node:path";
 
 import { createDbPool, resolveDatabaseUrl } from "@/lib/db/createPool";
 import { dumpDatabase, type DumpSummary } from "./dump";
+import { syncBackupFolderName } from "./drive";
 import { getRetentionDays } from "./settings";
 import { backupName, pruneBackups, uploadBackup } from "./store";
 
@@ -67,6 +68,11 @@ async function execute(): Promise<BackupResult> {
   try {
     const summary = await dumpDatabase(pool, createWriteStream(localPath));
     const uploaded = await uploadBackup(localPath, name);
+
+    // Хуучин нэртэй фолдерыг «bbuch-нөөцлөлт» болгоно — бүтэлгүйтвэл backup-ыг унагахгүй
+    await syncBackupFolderName().catch((error) =>
+      console.error("[backup] фолдерын нэр солиж чадсангүй:", error)
+    );
 
     /**
      * Цэвэрлэгээг байршуулалт АМЖИЛТТАЙ болсны дараа л хийнэ. Эсрэг

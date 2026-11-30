@@ -16,13 +16,14 @@ import {
 import { canApprovePosts, readPostApprovers } from "@/lib/api/postReview";
 import { db } from "@/lib/db";
 import { postDocuments, posts, users } from "@/lib/db/schema";
-import { docKindOf } from "@/lib/docs/drive";
+import { docKindOf, revokeAccess, updateAccess } from "@/lib/docs/drive";
 
 import type { NextRequest } from "next/server";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type PostDocumentRow = typeof postDocuments.$inferSelect;
+export type DocGrant = PostDocumentRow["grants"][string];
 
 export type DocAccess = {
   caller: Caller;
@@ -151,4 +152,83 @@ export async function namesByEmail(emails: string[]): Promise<Map<string, string
   return new Map(
     rows.map((row) => [row.email.toLowerCase(), [row.lastName, row.firstName].filter(Boolean).join(" ")])
   );
+}
+
+/** Нэг гишүүний Drive эрхийг хадгална — jsonb_set: зэрэг нээсэн бусдынхыг дарахгүй */
+export async function saveGrant(docId: string, uid: string, grant: DocGrant): Promise<PostDocumentRow> {
+  const [row] = await db
+    .update(postDocuments)
+    .set({
+      grants: sql`jsonb_set(${postDocuments.grants}, ${`{${uid}}`}::text[], ${JSON.stringify(grant)}::jsonb, true)`,
+      updatedAt: new Date(),
+    })
+    .where(eq(postDocuments.id, docId))
+    .returning();
+  return row;
+}
+
+/** Гишүүний Drive эрхийн бичлэгийг хасна */
+export async function removeGrant(docId: string, uid: string) {
+  await db
+    .update(postDocuments)
+    .set({ grants: sql`${postDocuments.grants} - ${uid}::text`, updatedAt: new Date() })
+    .where(eq(postDocuments.id, docId));
+}
+
+/**
+ * Гишүүний аймаг, эрх, төлөв өөрчлөгдсөн (эсвэл устгагдсан) үед түүний Drive
+ * дээрх баримтын эрхийг дахин тооцно.
+ *
+ * - Засах эрхтэй хэвээр (эзэн, админ, самбарын аймгийн гишүүн, нэмж эрх
+ *   олгосон) → засах эрх.
+ * - Засах эрхээ АЛДСАН (жишээ нь аймгаасаа гарсан) → Drive зөвшөөрлийг
+ *   бүрмөсөн цуцална: баримт түүний Google Drive-д харагдахаа больж, засах,
+ *   татах боломжгүй болно.
+ * - Зөвхөн харагч байсан бол нийтлэлийг харах эрхтэй хэвээр үед л үлдэнэ.
+ *
+ * Drive-ийн алдаа нэг баримт дээр гарсан ч бусдыг үргэлжлүүлнэ.
+ */
+export async function syncMemberDocAccess(uid: string): Promise<void> {
+  const rows = await db
+    .select({ doc: postDocuments, board: posts.board, authorUid: posts.authorUid })
+    .from(postDocuments)
+    .innerJoin(posts, eq(posts.id, postDocuments.postId))
+    .where(sql`${postDocuments.grants} ->> ${uid}::text is not null`);
+  if (rows.length === 0) return;
+
+  const [user] = await db
+    .select({ role: users.role, aimags: users.aimags, status: users.status })
+    .from(users)
+    .where(eq(users.uid, uid))
+    .limit(1);
+
+  const active = user?.status === "active";
+  const isAdmin = active && isAdminRole(user?.role);
+  const memberAimags = user?.aimags ?? [];
+
+  for (const { doc, board, authorUid } of rows) {
+    const grant = doc.grants[uid];
+    if (!grant) continue;
+
+    const aimag = isPostBoard(board) ? boardAimag(board) : null;
+    const restricted = isPostBoard(board) ? RESTRICTED_BOARDS[board] : undefined;
+    const canView = active && (isAdmin || !restricted || memberAimags.includes(restricted));
+    const canEdit =
+      canView &&
+      (isAdmin || authorUid === uid || (!!aimag && memberAimags.includes(aimag)) || doc.editors.includes(uid));
+
+    try {
+      if (canEdit) {
+        if (grant.role !== "writer") {
+          await updateAccess(doc.driveFileId, grant.permissionId, "writer");
+          await saveGrant(doc.id, uid, { ...grant, role: "writer" });
+        }
+      } else if (grant.role === "writer" || !canView) {
+        await revokeAccess(doc.driveFileId, grant.permissionId);
+        await removeGrant(doc.id, uid);
+      }
+    } catch (error) {
+      console.error(`Баримтын эрхийг шинэчилж чадсангүй (${doc.id}, ${uid}):`, error);
+    }
+  }
 }
