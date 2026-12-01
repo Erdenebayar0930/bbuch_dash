@@ -200,7 +200,7 @@ const AppSidebar: React.FC = () => {
 
   return (
     <aside
-      className={`fixed left-0 top-0 z-50 mt-16 flex h-screen flex-col bg-gradient-to-b from-brand-700 via-brand-800 to-brand-950 text-white transition-all duration-300 ease-in-out lg:mt-0
+      className={`fixed left-0 top-0 z-50 mt-[calc(4rem+env(safe-area-inset-top))] flex h-screen flex-col bg-gradient-to-b from-brand-700 via-brand-800 to-brand-950 text-white transition-all duration-300 ease-in-out lg:mt-0
         ${showLabels ? "w-[260px]" : "w-[88px]"}
         ${isMobileOpen ? "translate-x-0" : "-translate-x-full"}
         lg:translate-x-0`}

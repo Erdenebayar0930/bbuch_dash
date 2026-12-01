@@ -209,7 +209,7 @@ function RevelationDetail({
       aria-label="Илчлэл"
       className="fixed inset-0 z-99999 overflow-y-auto bg-white dark:bg-gray-950"
     >
-      <div className="sticky top-0 z-10 border-b border-gray-100 bg-white/90 backdrop-blur dark:border-white/5 dark:bg-gray-950/90">
+      <div className="sticky top-0 z-10 border-b border-gray-100 pt-[env(safe-area-inset-top)] bg-white/90 backdrop-blur dark:border-white/5 dark:bg-gray-950/90">
         <div className="mx-auto flex max-w-5xl items-center gap-3 px-4 py-3 sm:px-6">
           <p className="min-w-0 flex-1 truncate text-theme-sm text-gray-500 dark:text-gray-400">
             {formatRevelationDate(revelation.revealedOn)}

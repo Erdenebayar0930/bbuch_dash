@@ -60,7 +60,7 @@ export const Modal: React.FC<ModalProps> = ({
     // `my-auto` өгнө: багтвал голлоно, багтахгүй бол дээрээсээ гүйлгэгдэнэ.
     <div
       className={`fixed inset-0 flex justify-center overflow-y-auto modal z-99999 ${
-        isFullscreen ? "items-center" : "items-start py-4 sm:py-8"
+        isFullscreen ? "items-center" : "items-start pb-4 pt-[calc(1rem+env(safe-area-inset-top))] sm:pb-8 sm:pt-[calc(2rem+env(safe-area-inset-top))]"
       }`}
     >
       {!isFullscreen && (

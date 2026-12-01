@@ -238,7 +238,7 @@ export default function ImageViewer({ src, onClose }: ImageViewerProps) {
         type="button"
         onClick={onClose}
         aria-label="Хаах"
-        className="absolute right-5 top-5 flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-white transition-colors hover:bg-white/30"
+        className="absolute right-5 top-[calc(1.25rem+env(safe-area-inset-top))] flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-white transition-colors hover:bg-white/30"
       >
         <X className="h-5 w-5" strokeWidth={2} />
       </button>

@@ -30,7 +30,9 @@ const AppHeader: React.FC = () => {
      * сүүдэр л дүрсийг бодит цаас/шилээс тусгаарлана, өмнөх зузаан алтан
      * зурвасны оронд.
      */
-    <header className="sticky top-0 z-99999 w-full border-b border-gray-200 bg-white shadow-theme-xs dark:border-white/10 dark:bg-gray-900">
+    // pt-[env(safe-area-inset-top)] — iPhone-ы цаг/notch-ийн доогуур орохгүй
+    // (viewport-fit=cover + black-translucent статус мөр).
+    <header className="sticky top-0 z-99999 w-full border-b pt-[env(safe-area-inset-top)] border-gray-200 bg-white shadow-theme-xs dark:border-white/10 dark:bg-gray-900">
       <div className="flex h-16 items-center justify-between gap-4 px-4 lg:px-6">
         {/* Зүүн тал — цэсний товч ба breadcrumb */}
         <div className="flex min-w-0 items-center gap-3">
