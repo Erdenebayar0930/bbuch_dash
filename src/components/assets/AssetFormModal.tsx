@@ -4,6 +4,7 @@ import Image from "next/image";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ImagePlus, Loader2, X } from "lucide-react";
 
+import AssetNameCombobox from "@/components/assets/AssetNameCombobox";
 import ImageCropModal from "@/components/common/ImageCropModal";
 import ImageViewer from "@/components/common/ImageViewer";
 import { Modal } from "@/components/ui/modal";
@@ -137,7 +138,7 @@ export default function AssetFormModal({
     : !form.categoryId
       ? "Төрлөө сонгоно уу"
       : !form.name
-        ? "Нэрээ сонгоно уу"
+        ? "Нэрээ сонгох эсвэл бичнэ үү"
         : !prefix
           ? "Сонгосон зүйлсийн аль нэгэнд үсэг оноогоогүй байна (Кодчилол)"
           : "";
@@ -472,25 +473,16 @@ export default function AssetFormModal({
             <label htmlFor="asset-name" className={labelClass}>
               Нэр {!asset && <span className="text-error-500">*</span>}
             </label>
-            <select
+            {/* Сонгох эсвэл бичиж хайх; key — цонх нээгдэх бүрд бичсэн текстийг цэвэрлэнэ */}
+            <AssetNameCombobox
+              key={`${asset?.id ?? "new"}-${isOpen}`}
               id="asset-name"
               value={form.name}
-              onChange={(event) => handleRefChange("name", event.target.value)}
+              names={names}
               disabled={partsLocked}
-              className={`${fieldClass} disabled:opacity-60`}
-            >
-              <option value="">Сонгоогүй</option>
-              {/* Засаж буй хөрөнгийн нэр жагсаалтад байхгүй бол алдагдуулахгүй */}
-              {form.name && !names.some((item) => item.name === form.name) && (
-                <option value={form.name}>{form.name}</option>
-              )}
-              {names.map((item) => (
-                <option key={item.id} value={item.name}>
-                  {item.name}
-                  {item.codeLetter ? ` (${item.codeLetter})` : ""}
-                </option>
-              ))}
-            </select>
+              className={fieldClass}
+              onChange={(name) => handleRefChange("name", name)}
+            />
             {names.length === 0 && (
               <p className="mt-1 text-theme-xs text-gray-500 dark:text-gray-400">
                 Нэрсийг «Кодчилол» табд бүртгэнэ.
