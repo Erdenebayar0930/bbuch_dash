@@ -212,6 +212,13 @@ export const HANDBOOK_BOARDS = [
 ] as const satisfies readonly PostBoard[];
 
 /**
+ * Нийтлэл бүрийг «Зөвхөн аймагт» эсвэл «Бүх хүнд» (`posts.is_public`)
+ * харуулж болох самбар — аймгуудын гарын авлага. Аймгийн бус хүн «Бүх хүнд»
+ * нийтлэлийг л харна. Бусад хязгаартай самбар (Д.У.Т) зөвхөн гишүүдэд.
+ */
+export const PUBLIC_OPTION_BOARDS: ReadonlySet<PostBoard> = new Set<PostBoard>(HANDBOOK_BOARDS);
+
+/**
  * Самбар аль аймгийнх вэ (profileOptions.aimags түлхүүр) — хуудасны замаас:
  * `/aimag/<түлхүүр>/…`, `/dut…`, `/tahilt…`. Нүүр, Санхүүгийн самбар аймаггүй (null).
  */

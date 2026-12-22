@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { CalendarDays, FileText, ImagePlus, Link2, Music, Paperclip, Video, X } from "lucide-react";
+import { CalendarDays, Eye, FileText, ImagePlus, Link2, Music, Paperclip, Video, X } from "lucide-react";
 
 import {
   MAX_POST_AUDIO_BYTES,
@@ -102,6 +102,12 @@ type PostComposerProps = {
   tagging?: boolean;
   initialTags?: PostTag[];
   /**
+   * Аймгийн самбар бол тэр аймгийн нэр — «Зөвхөн аймагт / Бүх хүнд» сонголт
+   * гаргана (@see RESTRICTED_BOARDS). Хоосон бол сонголт гарахгүй.
+   */
+  audienceAimag?: string;
+  initialPublic?: boolean;
+  /**
    * Бичлэгийг байршуулахаас өмнө компьютер дээр нь шахах эсэх — хэрэглэгч
    * чанараа сонгоно (@see VIDEO_COMPRESS_BOARDS).
    */
@@ -136,6 +142,8 @@ export default function PostComposer({
   initialMedia = [],
   tagging = false,
   initialTags = [],
+  audienceAimag = "",
+  initialPublic = false,
   compressVideos = false,
   extra,
   extraReady = false,
@@ -156,6 +164,7 @@ export default function PostComposer({
   );
   const [keep, setKeep] = useState<PostMedia[]>(initialMedia);
   const [tags, setTags] = useState<PostTag[]>(initialTags);
+  const [isPublic, setIsPublic] = useState(initialPublic);
   const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<number | null>(null);
@@ -418,6 +427,7 @@ export default function PostComposer({
         videoLink: linkTrimmed,
         period,
         tags: tagging ? tags : [],
+        isPublic: !!audienceAimag && isPublic,
         keep,
         files: [...files, ...videos.map((item) => item.output ?? item.source)],
         audios: audios.map((item) => ({ file: item.file, title: item.title.trim(), cover: item.cover })),
@@ -430,6 +440,7 @@ export default function PostComposer({
         setPeriodDay(todayKey());
         setKeep([]);
         setTags([]);
+        setIsPublic(false);
         onReset?.();
         setFiles([]);
         setVideos([]);
@@ -532,6 +543,34 @@ export default function PostComposer({
           <span className="text-theme-xs text-gray-400">Нийтлэл энэ өдрийнхөө байранд эрэмбэлэгдэнэ</span>
         )}
       </label>
+
+      {audienceAimag && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Eye className="h-5 w-5 text-accent-500" strokeWidth={1.8} />
+          <span className="text-theme-sm text-gray-600 dark:text-gray-300">Хэнд харагдах:</span>
+          <div role="radiogroup" className="inline-flex rounded-lg border border-gray-200 p-0.5 dark:border-white/10">
+            {[
+              { value: false, label: `Зөвхөн ${audienceAimag}` },
+              { value: true, label: "Бүх хүнд" },
+            ].map((option) => (
+              <button
+                key={String(option.value)}
+                type="button"
+                role="radio"
+                aria-checked={isPublic === option.value}
+                onClick={() => setIsPublic(option.value)}
+                className={`rounded-md px-3 py-1.5 text-theme-sm font-medium transition-colors ${
+                  isPublic === option.value
+                    ? "bg-accent-500 text-white"
+                    : "text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-white/5"
+                }`}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {thumbs.length > 0 && (
         <ul className="flex flex-wrap gap-2">

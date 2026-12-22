@@ -35,6 +35,8 @@ export type Post = {
   tags: PostTag[];
   /** `YYYY-MM-DD` — аль өдрийн мэдээлэл вэ, хоосон бол нийтэлсэн огноо */
   period: string;
+  /** Аймгийн самбарт: аймгийн бус хүмүүст ч харагдана */
+  isPublic: boolean;
   /** pending — зөвшөөрөл хүлээж буй, approved — бүгдэд, rejected — буцаасан */
   status: "pending" | "approved" | "rejected";
   /** Буцаасан шалтгаан */
@@ -55,6 +57,7 @@ type PostRow = {
   videoLink: string | null;
   tags?: PostTag[] | null;
   period: string | null;
+  isPublic?: boolean | null;
   status: string | null;
   reviewNote: string | null;
   createdAt: string;
@@ -68,6 +71,8 @@ export type PostInput = {
   period: string;
   /** Цохсон нэрс — нэр цохдоггүй самбарт хоосон */
   tags: PostTag[];
+  /** Аймгийн самбарт «Бүх хүнд» харуулах эсэх */
+  isPublic?: boolean;
   /** Засварт үлдээх хуучин файлууд */
   keep: PostMedia[];
   files: File[];
@@ -92,6 +97,7 @@ const toPost = (row: PostRow): Post => {
     videoLink: row.videoLink ?? "",
     tags: row.tags ?? [],
     period: row.period ?? "",
+    isPublic: !!row.isPublic,
     status: row.status === "approved" || row.status === "rejected" ? row.status : "pending",
     reviewNote: row.reviewNote ?? "",
     createdAt,
@@ -213,6 +219,7 @@ export async function createPost(uid: string, board: PostBoard, input: PostInput
         videoLink: input.videoLink,
         period: input.period,
         tags: input.tags,
+        isPublic: !!input.isPublic,
         media: uploaded,
       },
     });
@@ -235,6 +242,7 @@ export async function updatePost(uid: string, post: Post, input: PostInput): Pro
         videoLink: input.videoLink,
         period: input.period,
         tags: input.tags,
+        isPublic: !!input.isPublic,
         media: [...input.keep, ...uploaded],
       },
     });

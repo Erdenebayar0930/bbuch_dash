@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { badRequest, forbidden, isAdminRole, requireActiveUser, requireAimag, serverError } from "@/lib/api/auth";
 import {
   NO_REVIEW_BOARDS,
+  PUBLIC_OPTION_BOARDS,
   RESTRICTED_BOARDS,
   TAGGABLE_BOARDS,
   WORD_BOARDS,
@@ -33,6 +34,12 @@ const readBoard = (request: NextRequest): PostBoard | null => {
   return isPostBoard(raw) ? raw : null;
 };
 
+/** Хязгаартай самбарын аймаг (Д.У.Т, аймгуудын гарын авлага) */
+const restrictedAimag = (request: NextRequest) => {
+  const raw = request.nextUrl.searchParams.get("board") || "home";
+  return isPostBoard(raw) ? RESTRICTED_BOARDS[raw] : undefined;
+};
+
 /** Хязгаартай самбар (Д.У.Т) бол харьяалал шалгана, бусад нь идэвхтэй хэрэглэгч бүр */
 const requireBoardAccess = (request: NextRequest) => {
   const raw = request.nextUrl.searchParams.get("board") || "home";
@@ -48,10 +55,16 @@ const requireBoardAccess = (request: NextRequest) => {
  * бүгд, бусдад зөвхөн өөрийнх. Эхний хуудсанд л буцна.
  */
 export async function GET(request: NextRequest) {
-  const result = await requireBoardAccess(request);
+  // Гарын авлагын самбарыг аймгийн бус хүн ч уншина — зөвхөн «Бүх хүнд» нийтлэлийг
+  const raw = request.nextUrl.searchParams.get("board") || "home";
+  const publicOption = isPostBoard(raw) && PUBLIC_OPTION_BOARDS.has(raw);
+  const result = publicOption ? await requireActiveUser(request) : await requireBoardAccess(request);
   if ("error" in result) return result.error;
 
   const { caller } = result;
+  const restricted = restrictedAimag(request);
+  const member =
+    !restricted || isAdminRole(caller.user?.role) || (caller.user?.aimags ?? []).includes(restricted);
   const board = readBoard(request);
   if (!board) return badRequest("board буруу байна.");
   const beforeRaw = request.nextUrl.searchParams.get("before");
@@ -70,13 +83,14 @@ export async function GET(request: NextRequest) {
         and(
           eq(posts.board, board),
           eq(posts.status, "approved"),
+          member ? undefined : eq(posts.isPublic, true),
           before ? lt(posts.createdAt, before) : undefined
         )
       )
       .orderBy(desc(posts.createdAt))
       .limit(PAGE_SIZE + 1);
 
-    const queue = before
+    const queue = before || !member
       ? []
       : await db
           .select(postColumns)
@@ -125,7 +139,13 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const parsed = readPost(await request.json().catch(() => ({})), caller.uid, [], TAGGABLE_BOARDS.has(board));
+    const parsed = readPost(
+      await request.json().catch(() => ({})),
+      caller.uid,
+      [],
+      TAGGABLE_BOARDS.has(board),
+      PUBLIC_OPTION_BOARDS.has(board)
+    );
     if (!parsed.ok) return badRequest(parsed.error);
 
     // Зөвшөөрөлгүй самбарт (Д.У.Т: Судалгаа, Хийгдсэн тулаан) шууд нийтлэгдэнэ

@@ -1,7 +1,7 @@
 import { and, eq, notInArray } from "drizzle-orm";
 import { NextResponse } from "next/server";
 
-import { NO_REVIEW_BOARDS, TAGGABLE_BOARDS, isPostBoard, mediaPaths } from "@/data/postOptions";
+import { NO_REVIEW_BOARDS, PUBLIC_OPTION_BOARDS, TAGGABLE_BOARDS, isPostBoard, mediaPaths } from "@/data/postOptions";
 import { badRequest, forbidden, requireActiveUser, serverError } from "@/lib/api/auth";
 import { trashStored } from "@/lib/api/fileStore";
 import { periodDate, readPost, readPostRow } from "@/lib/api/postInput";
@@ -73,7 +73,8 @@ export async function PATCH(
       await request.json().catch(() => ({})),
       caller.uid,
       (existing.media ?? []).flatMap(mediaPaths),
-      isPostBoard(existing.board) && TAGGABLE_BOARDS.has(existing.board)
+      isPostBoard(existing.board) && TAGGABLE_BOARDS.has(existing.board),
+      isPostBoard(existing.board) && PUBLIC_OPTION_BOARDS.has(existing.board)
     );
     if (!parsed.ok) return badRequest(parsed.error);
 

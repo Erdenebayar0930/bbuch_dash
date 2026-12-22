@@ -1489,6 +1489,11 @@ export const posts = pgTable(
      */
     period: varchar("period", { length: 10 }).notNull().default(""),
     /**
+     * Хязгаартай (аймгийн) самбарт: true бол аймгийн бус хүмүүст ч харагдана
+     * («Бүх хүнд»), false бол зөвхөн тэр аймгийн гишүүд (@see RESTRICTED_BOARDS).
+     */
+    isPublic: boolean("is_public").notNull().default(false),
+    /**
      * pending — зөвшөөрөл хүлээж буй, approved — бүгдэд харагдана,
      * rejected — буцаасан (`reviewNote`-той). @see lib/api/postReview.ts
      */

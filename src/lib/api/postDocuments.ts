@@ -69,14 +69,21 @@ export async function loadPostForDocs(
   if (!UUID.test(postId)) return { error: badRequest("Нийтлэл буруу байна.") };
 
   const [post] = await db
-    .select({ board: posts.board, status: posts.status, authorUid: posts.authorUid, media: posts.media })
+    .select({
+      board: posts.board,
+      status: posts.status,
+      authorUid: posts.authorUid,
+      media: posts.media,
+      isPublic: posts.isPublic,
+    })
     .from(posts)
     .where(eq(posts.id, postId))
     .limit(1);
   if (!post) return { error: NextResponse.json({ error: "Олдсонгүй." }, { status: 404 }) };
 
   const restricted = isPostBoard(post.board) ? RESTRICTED_BOARDS[post.board] : undefined;
-  if (restricted) {
+  // «Бүх хүнд» нийтлэлийн Word-ыг аймгийн бус хүн ч үзнэ (засах эрх нь аймгийнхад л)
+  if (restricted && !post.isPublic) {
     const aimag = await requireAimag(request, restricted);
     if ("error" in aimag) return { error: aimag.error ?? unauthorized() };
   }
@@ -253,7 +260,7 @@ export async function removeGrant(docId: string, uid: string) {
  */
 export async function syncMemberDocAccess(uid: string): Promise<void> {
   const rows = await db
-    .select({ doc: postDocuments, board: posts.board, authorUid: posts.authorUid })
+    .select({ doc: postDocuments, board: posts.board, authorUid: posts.authorUid, isPublic: posts.isPublic })
     .from(postDocuments)
     .innerJoin(posts, eq(posts.id, postDocuments.postId))
     .where(sql`${postDocuments.grants} ->> ${uid}::text is not null`);
@@ -269,13 +276,13 @@ export async function syncMemberDocAccess(uid: string): Promise<void> {
   const isAdmin = active && isAdminRole(user?.role);
   const memberAimags = user?.aimags ?? [];
 
-  for (const { doc, board, authorUid } of rows) {
+  for (const { doc, board, authorUid, isPublic } of rows) {
     const grant = doc.grants[uid];
     if (!grant) continue;
 
     const aimag = isPostBoard(board) ? boardAimag(board) : null;
     const restricted = isPostBoard(board) ? RESTRICTED_BOARDS[board] : undefined;
-    const canView = active && (isAdmin || !restricted || memberAimags.includes(restricted));
+    const canView = active && (isAdmin || !restricted || isPublic || memberAimags.includes(restricted));
     const canEdit =
       canView &&
       (isAdmin || authorUid === uid || (!!aimag && memberAimags.includes(aimag)) || doc.editors.includes(uid));

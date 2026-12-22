@@ -73,6 +73,7 @@ export const asPost = (update: TaskUpdate): Post => ({
   videoLink: update.videoLink,
   tags: [],
   period: update.period,
+  isPublic: false,
   status: "approved",
   reviewNote: "",
   createdAt: update.createdAt,

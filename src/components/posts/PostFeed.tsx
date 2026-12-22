@@ -9,8 +9,11 @@ import CampaignApproversModal from "@/components/finance/CampaignApproversModal"
 import PostAvatar from "@/components/posts/PostAvatar";
 import PostCard from "@/components/posts/PostCard";
 import PostComposer from "@/components/posts/PostComposer";
+import { aimags, labelOf } from "@/data/profileOptions";
 import {
   HANDBOOK_BOARDS,
+  PUBLIC_OPTION_BOARDS,
+  RESTRICTED_BOARDS,
   TAGGABLE_BOARDS,
   VIDEO_COMPRESS_BOARDS,
   WORD_BOARDS,
@@ -62,7 +65,13 @@ export default function PostFeed({ board = "home" }: { board?: PostBoard }) {
   const wordBoard = WORD_BOARDS.has(board);
   // Гарын авлагад огнооны зөвхөн он харагдана
   const handbookBoard = (HANDBOOK_BOARDS as readonly string[]).includes(board);
-  const canCompose = !wordBoard || canPostWord(user?.role, user?.can_word_post);
+  // Аймгийн самбарт нийтлэл бүрийг «Зөвхөн аймагт» эсвэл «Бүх хүнд» харуулна
+  const restrictedAimag = PUBLIC_OPTION_BOARDS.has(board) ? RESTRICTED_BOARDS[board] : undefined;
+  const audienceAimag = restrictedAimag ? labelOf(aimags, restrictedAimag) : "";
+  // Гарын авлагыг аймгийн бус хүн ч үздэг ч нийтлэл зөвхөн тэр аймгийнхан (ба админ) оруулна
+  const boardMember =
+    !restrictedAimag || isAdmin || (user?.aimags ?? []).includes(restrictedAimag);
+  const canCompose = boardMember && (!wordBoard || canPostWord(user?.role, user?.can_word_post));
   const [composerOpen, setComposerOpen] = useState(!wordBoard);
   /** Үгийн үйлчлэлд YouTube-ийн жагсаалт шиг мөр мөрөөр, бичсэн хүнгүй */
   const listClass = wordBoard ? "mx-auto flex w-full max-w-5xl flex-col gap-3" : GRID;
@@ -174,6 +183,8 @@ export default function PostFeed({ board = "home" }: { board?: PostBoard }) {
           tagging={tagging}
           compressVideos={compressVideos}
           initialTags={post.tags}
+          audienceAimag={audienceAimag}
+          initialPublic={post.isPublic}
           submitLabel="Хадгалах"
           onCancel={() => setEditingId(null)}
           onSubmit={(input) => saveEdit(post, input)}
@@ -212,6 +223,7 @@ export default function PostFeed({ board = "home" }: { board?: PostBoard }) {
             <PostComposer
               tagging={tagging}
               compressVideos={compressVideos}
+              audienceAimag={audienceAimag}
               submitLabel="Нийтлэх"
               onSubmit={publish}
               onCancel={wordBoard ? () => setComposerOpen(false) : undefined}

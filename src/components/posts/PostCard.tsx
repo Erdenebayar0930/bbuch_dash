@@ -885,25 +885,38 @@ function PostListRow({ post, menu, yearOnly = false, onOpen, after }: PostListRo
           </div>
           <p className="text-[13px] text-gray-500 dark:text-gray-400">
             {postDateLabel(post, yearOnly)}
+            {post.isPublic && " · Бүх хүнд"}
           </p>
           {description && (
             <p className="line-clamp-2 whitespace-pre-line text-[13px] leading-5 text-gray-600 dark:text-gray-300">
               {description}
             </p>
           )}
-          {audios.map((audio) => (
-            <audio
-              key={audio.path}
-              controls
-              {...noDownload}
-              preload="metadata"
-              src={audio.url}
-              title={audio.name}
-              className="mt-1 h-9 w-full max-w-md"
-            />
-          ))}
         </div>
       </div>
+
+      {/* Тоглуулагч зурагны доор бүтэн өргөнөөр — утсан дээр гүйлгэгч нь урт байна */}
+      {audios.length > 0 && (
+        <div className="flex flex-col gap-2 px-3 pb-3">
+          {audios.map((audio) => (
+            <div key={audio.path} className="flex flex-col gap-1">
+              {audios.length > 1 && (
+                <span className="truncate text-[13px] font-medium text-gray-700 dark:text-gray-300">
+                  {audio.name || "Аудио"}
+                </span>
+              )}
+              <audio
+                controls
+                {...noDownload}
+                preload="metadata"
+                src={audio.url}
+                title={audio.name}
+                className="h-10 w-full"
+              />
+            </div>
+          ))}
+        </div>
+      )}
 
       {after}
       <div className="pb-1" />

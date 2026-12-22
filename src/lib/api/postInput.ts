@@ -59,7 +59,17 @@ export function periodDate(period: string, now = new Date()): Date {
 }
 
 type Parsed =
-  | { ok: true; value: { body: string; media: PostMedia[]; videoLink: string; period: string; tags: PostTag[] } }
+  | {
+      ok: true;
+      value: {
+        body: string;
+        media: PostMedia[];
+        videoLink: string;
+        period: string;
+        tags: PostTag[];
+        isPublic: boolean;
+      };
+    }
   | { ok: false; error: string };
 
 /**
@@ -74,7 +84,9 @@ export function readPost(
   uid: string,
   keepPaths: readonly string[] = [],
   /** Нэр цохож болдог самбар эсэх (@see TAGGABLE_BOARDS) — үгүй бол нэрс хадгалагдахгүй */
-  allowTags = false
+  allowTags = false,
+  /** Аймгийн самбар эсэх — «Бүх хүнд харуулах» сонголт зөвхөн тэнд */
+  allowPublic = false
 ): Parsed {
   if (typeof input !== "object" || input === null) {
     return { ok: false, error: "Хүсэлтийн бие буруу байна." };
@@ -173,7 +185,9 @@ export function readPost(
     return { ok: false, error: "Бичвэр, зураг эсвэл бичлэг оруулна уу." };
   }
 
-  return { ok: true, value: { body, media, videoLink, period, tags } };
+  const isPublic = allowPublic && raw.isPublic === true;
+
+  return { ok: true, value: { body, media, videoLink, period, tags, isPublic } };
 }
 
 /** Жагсаалтын багана — бичсэн хүний нэр, зурагтай хамт */
@@ -188,6 +202,7 @@ export const postColumns = {
   videoLink: posts.videoLink,
   tags: posts.tags,
   period: posts.period,
+  isPublic: posts.isPublic,
   status: posts.status,
   reviewNote: posts.reviewNote,
   createdAt: posts.createdAt,

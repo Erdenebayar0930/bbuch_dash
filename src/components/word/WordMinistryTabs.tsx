@@ -17,26 +17,19 @@ const TABS = [
 type TabKey = (typeof TABS)[number]["key"];
 
 /**
- * Аймгуудын гарын авлага — аймаг бүр нэг дэд таб. Хэрэглэгч зөвхөн өөрийн
- * харьяалагдах аймгийнхыг харна (админ бүгдийг). Жинхэнэ хаалт нь API
- * (@see RESTRICTED_BOARDS); энд зөвхөн табыг нууна.
+ * Аймгуудын гарын авлага — аймаг бүр нэг дэд таб, бүгдэд харагдана. Аймгийн
+ * гишүүн бүх нийтлэлийг, бусад нь зөвхөн «Бүх хүнд» гэж нийтэлснийг харна —
+ * API шүүнэ (@see PUBLIC_OPTION_BOARDS). Өөрийн аймгийнх нь эхэнд.
  */
 function HandbookBoards() {
   const { user } = useUser();
   const admin = isAdminRole(user?.role);
   const mine = user?.aimags ?? [];
+  const own = (board: (typeof HANDBOOK_BOARDS)[number]) => admin || mine.includes(boardAimag(board) ?? "");
 
-  const tabs = HANDBOOK_BOARDS.filter((board) => admin || mine.includes(boardAimag(board) ?? "")).map(
+  const tabs = [...HANDBOOK_BOARDS.filter(own), ...HANDBOOK_BOARDS.filter((board) => !own(board))].map(
     (board) => ({ board, label: labelOf(aimags, boardAimag(board) ?? "") })
   );
-
-  if (tabs.length === 0) {
-    return (
-      <p className="surface p-6 text-center text-theme-sm text-gray-500 dark:text-gray-400">
-        Та аль нэг аймагт харьяалагдаагүй байна. Гарын авлага харахын тулд админаас аймгийн харьяалал авна уу.
-      </p>
-    );
-  }
 
   return <PostBoardTabs key={tabs.map((tab) => tab.board).join()} label="Аймгуудын гарын авлага" tabs={tabs} />;
 }
