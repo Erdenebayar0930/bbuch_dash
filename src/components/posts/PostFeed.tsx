@@ -185,6 +185,7 @@ export default function PostFeed({ board = "home" }: { board?: PostBoard }) {
         post={post}
         canEdit={own}
         canDelete={own || isAdmin}
+        canDownload={own || isAdmin}
         onEdit={() => setEditingId(post.id)}
         onDelete={() => remove(post)}
         onOpenImage={setViewerSrc}

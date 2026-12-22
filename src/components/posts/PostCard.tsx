@@ -6,6 +6,7 @@ import {
   Check,
   Clock,
   Download,
+  Eye,
   FilePen,
   FilePlus2,
   FileText,
@@ -45,6 +46,11 @@ type PostCardProps = {
   documents?: boolean;
   /** Word/Excel хавсралт нэмэх эрх (админ, эзэн, самбарын аймгийн гишүүн) — сервер ч шалгана */
   canAttachDocs?: boolean;
+  /**
+   * Хавсралтыг (PDF г.м.) татах эрх — эзэн, админ. Бусад нь зөвхөн нээж үзнэ.
+   * Аудио/бичлэгийн тоглуулагчийн «Татах» товч хэнд ч харагдахгүй.
+   */
+  canDownload?: boolean;
   /** Хавсралт нэмэгдэх/устгагдахад шинэчлэгдсэн нийтлэл */
   onChanged?: (post: Post) => void;
   /**
@@ -56,13 +62,22 @@ type PostCardProps = {
   yearOnly?: boolean;
 };
 
+/**
+ * Тоглуулагчаас татуулахгүй — «Татах» товчийг нууж, баруун товчны цэсийг
+ * («Хадгалах...») хаана. Хаягийг мэдэх хүн татаж чадна — бүрэн хамгаалалт биш.
+ */
+const noDownload = {
+  controlsList: "nodownload",
+  onContextMenu: (event: React.MouseEvent) => event.preventDefault(),
+} as const;
+
 /** Нийтлэлийн огноо — `yearOnly` бол зөвхөн он (`2025`) */
 function postDateLabel(post: Post, yearOnly: boolean): string {
   const date = formatPostPeriod(post.period || postDateKey(post.createdAt));
-  return yearOnly ? date.slice(0, 4) : date;
+  return yearOnly && date ? `${date.slice(0, 4)} он` : date;
 }
 
-type DocActions = Pick<PostCardProps, "documents" | "canAttachDocs" | "onChanged">;
+type DocActions = Pick<PostCardProps, "documents" | "canAttachDocs" | "canDownload" | "onChanged">;
 
 /** Үүнээс урт бичвэрийг эхлээд хураангуйлж «Цааш унших» гаргана */
 const COLLAPSE_AT = 220;
@@ -85,11 +100,12 @@ export default function PostCard({
   footer,
   documents = true,
   canAttachDocs,
+  canDownload = true,
   onChanged,
   layout = "card",
   yearOnly = false,
 }: PostCardProps) {
-  const docActions: DocActions = { documents, canAttachDocs, onChanged };
+  const docActions: DocActions = { documents, canAttachDocs, canDownload, onChanged };
   const [detailOpen, setDetailOpen] = useState(false);
   const [rejecting, setRejecting] = useState(false);
   const [note, setNote] = useState("");
@@ -285,7 +301,6 @@ export default function PostCard({
           <p className="text-[13px] text-gray-500 dark:text-gray-400">
             {/* Огноо нь нийтэлсэн өдөр — цаг чухал биш */}
             {postDateLabel(post, yearOnly)}
-            {post.edited && !yearOnly && " · Засагдсан"}
           </p>
         </div>
 
@@ -395,7 +410,13 @@ function PostTags({ post }: { post: Post }) {
  * Google Docs/Sheets-ээр нээж засна, засах эрх ба түүх нь цонхонд (@see PostDocumentPanel).
  * Word/Excel-ийг зөвхөн баримт засах эрхтэй хүн нэмж, устгана.
  */
-function PostAttachments({ post, documents = true, canAttachDocs, onChanged }: { post: Post } & DocActions) {
+function PostAttachments({
+  post,
+  documents = true,
+  canAttachDocs,
+  canDownload = true,
+  onChanged,
+}: { post: Post } & DocActions) {
   const { user } = useUser();
   const [docPath, setDocPath] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -461,10 +482,16 @@ function PostAttachments({ post, documents = true, canAttachDocs, onChanged }: {
             )}
             <a
               href={file.url}
-              download={name}
+              download={canDownload ? name : undefined}
               target="_blank"
               rel="noopener noreferrer"
-              title={editable ? "Google дээр нээж засах (татах эрх зөвхөн эзэн, админд)" : "Анхны файлыг татах"}
+              title={
+                editable
+                  ? "Google дээр нээж засах (татах эрх зөвхөн эзэн, админд)"
+                  : canDownload
+                    ? "Анхны файлыг татах"
+                    : "Нээж үзэх"
+              }
               onClick={(event) => {
                 // Word/Excel-ийг шууд татуулахгүй — цонхонд эрхийг шалгаж татна
                 if (!editable) return;
@@ -485,10 +512,17 @@ function PostAttachments({ post, documents = true, canAttachDocs, onChanged }: {
                   {file.size ? ` · ${formatFileSize(file.size)}` : ""}
                 </span>
               </span>
-              <Download
-                className="h-4 w-4 shrink-0 text-gray-400 transition-colors group-hover:text-accent-600 dark:group-hover:text-accent-400"
-                strokeWidth={2}
-              />
+              {canDownload ? (
+                <Download
+                  className="h-4 w-4 shrink-0 text-gray-400 transition-colors group-hover:text-accent-600 dark:group-hover:text-accent-400"
+                  strokeWidth={2}
+                />
+              ) : (
+                <Eye
+                  className="h-4 w-4 shrink-0 text-gray-400 transition-colors group-hover:text-accent-600 dark:group-hover:text-accent-400"
+                  strokeWidth={2}
+                />
+              )}
             </a>
           </li>
         );
@@ -577,7 +611,6 @@ function PostDetail({
             </p>
             <p className="text-[13px] text-gray-500 dark:text-gray-400">
               {postDateLabel(post, yearOnly)}
-              {post.edited && !yearOnly && " · Засагдсан"}
             </p>
           </div>
           <button
@@ -726,7 +759,7 @@ function PostAudios({ post, large = false }: { post: Post; large?: boolean }) {
             >
               {audio.name || "Аудио"}
             </span>
-            <audio controls preload="metadata" src={audio.url} className="h-9 w-full" />
+            <audio controls {...noDownload} preload="metadata" src={audio.url} className="h-9 w-full" />
           </span>
         </li>
       ))}
@@ -852,7 +885,6 @@ function PostListRow({ post, menu, yearOnly = false, onOpen, after }: PostListRo
           </div>
           <p className="text-[13px] text-gray-500 dark:text-gray-400">
             {postDateLabel(post, yearOnly)}
-            {post.edited && !yearOnly && " · Засагдсан"}
           </p>
           {description && (
             <p className="line-clamp-2 whitespace-pre-line text-[13px] leading-5 text-gray-600 dark:text-gray-300">
@@ -863,6 +895,7 @@ function PostListRow({ post, menu, yearOnly = false, onOpen, after }: PostListRo
             <audio
               key={audio.path}
               controls
+              {...noDownload}
               preload="metadata"
               src={audio.url}
               title={audio.name}

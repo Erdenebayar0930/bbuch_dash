@@ -93,6 +93,8 @@ export default function VideoPlayer({ url, path }: { url: string; path: string }
         src={current.url}
         poster={info?.poster ?? undefined}
         controls
+        controlsList="nodownload"
+        onContextMenu={(event) => event.preventDefault()}
         playsInline
         // Зурагтай бол бичлэгийг дарах хүртэл татахгүй — утасны дата хэмнэнэ
         preload={info?.poster ? "none" : "metadata"}
