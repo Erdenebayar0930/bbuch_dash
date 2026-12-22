@@ -285,7 +285,7 @@ export default function PostCard({
           <p className="text-[13px] text-gray-500 dark:text-gray-400">
             {/* Огноо нь нийтэлсэн өдөр — цаг чухал биш */}
             {postDateLabel(post, yearOnly)}
-            {post.edited && " · Засагдсан"}
+            {post.edited && !yearOnly && " · Засагдсан"}
           </p>
         </div>
 
@@ -577,7 +577,7 @@ function PostDetail({
             </p>
             <p className="text-[13px] text-gray-500 dark:text-gray-400">
               {postDateLabel(post, yearOnly)}
-              {post.edited && " · Засагдсан"}
+              {post.edited && !yearOnly && " · Засагдсан"}
             </p>
           </div>
           <button
@@ -852,7 +852,7 @@ function PostListRow({ post, menu, yearOnly = false, onOpen, after }: PostListRo
           </div>
           <p className="text-[13px] text-gray-500 dark:text-gray-400">
             {postDateLabel(post, yearOnly)}
-            {post.edited && " · Засагдсан"}
+            {post.edited && !yearOnly && " · Засагдсан"}
           </p>
           {description && (
             <p className="line-clamp-2 whitespace-pre-line text-[13px] leading-5 text-gray-600 dark:text-gray-300">
