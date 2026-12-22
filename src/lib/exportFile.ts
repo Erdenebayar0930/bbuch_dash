@@ -1,5 +1,6 @@
 "use client";
 
+import { DEV_AUTH_BYPASS, DEV_BYPASS_TOKEN } from "./devAuth";
 import { auth } from "./firebase";
 
 /** Хариунаас файлын нэрийг гаргана — байхгүй бол нөөц нэр */
@@ -17,13 +18,17 @@ function fileNameFrom(header: string | null, fallback: string) {
 export async function downloadExport(dataset: string): Promise<void> {
   // Хуудас дөнгөж ачаалагдсан үед сесс хараахан сэргээгүй байж болно —
   // apiClient-тэй ижил дүрэм (тэндхийн тайлбарыг үзнэ үү).
-  await auth.authStateReady();
+  let token = DEV_BYPASS_TOKEN;
+  if (!DEV_AUTH_BYPASS) {
+    await auth.authStateReady();
 
-  const currentUser = auth.currentUser;
-  if (!currentUser) throw new Error("Нэвтэрсэн байх шаардлагатай.");
+    const currentUser = auth.currentUser;
+    if (!currentUser) throw new Error("Нэвтэрсэн байх шаардлагатай.");
+    token = await currentUser.getIdToken();
+  }
 
   const response = await fetch(`/api/export/${dataset}`, {
-    headers: { Authorization: `Bearer ${await currentUser.getIdToken()}` },
+    headers: { Authorization: `Bearer ${token}` },
   });
 
   if (!response.ok) {

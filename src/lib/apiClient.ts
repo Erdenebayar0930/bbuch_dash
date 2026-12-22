@@ -1,5 +1,6 @@
 "use client";
 
+import { DEV_AUTH_BYPASS, DEV_BYPASS_TOKEN } from "./devAuth";
 import { getDeviceId, getScreenSize } from "./deviceId";
 import { auth } from "./firebase";
 import { forceSignOut, reasonFromCode } from "./session";
@@ -18,7 +19,10 @@ export async function apiFetch<T = unknown>(
 
   const headers: Record<string, string> = {};
 
-  if (needsAuth) {
+  if (needsAuth && DEV_AUTH_BYPASS) {
+    // Локал нэвтрэлтгүй горим (@see lib/devAuth.ts)
+    headers.Authorization = `Bearer ${DEV_BYPASS_TOKEN}`;
+  } else if (needsAuth) {
     /**
      * Firebase сессээ сэргээх хүртэл ХҮЛЭЭНЭ.
      *

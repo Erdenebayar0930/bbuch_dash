@@ -5,11 +5,12 @@ import { useRouter } from "next/navigation";
 import { onAuthStateChanged } from "firebase/auth";
 
 import { refreshClaimsIfStale } from "@/lib/claims";
+import { DEV_ADMIN, DEV_AUTH_BYPASS } from "@/lib/devAuth";
 import { auth } from "@/lib/firebase";
 import { NOTIFICATION_RECEIVED_EVENT } from "@/lib/notifications";
 import { isAdminRole } from "@/lib/permissions";
 import { forceSignOut, signOutCompletely } from "@/lib/session";
-import { ensureCurrentUserProfile, getCurrentUser } from "@/lib/users";
+import { ensureCurrentUserProfile, getCurrentUser, type AppUser } from "@/lib/users";
 import { useUser } from "./UserProvider";
 
 type Props = {
@@ -36,6 +37,25 @@ const FAILURE_LIMIT = 2;
  * гарахгүй. Энэ хамгаалагч тэр тохиолдлыг барина.
  */
 const WATCHDOG_MS = 15_000;
+
+/**
+ * Локал нэвтрэлтгүй горим (@see lib/devAuth.ts): сервер профайл буцааж
+ * чадахгүй бол (сан холбогдоогүй) хуурамч супер админаар үргэлжилнэ.
+ */
+const loadProfile: () => Promise<AppUser | null> = DEV_AUTH_BYPASS
+  ? () =>
+      getCurrentUser().catch((cause) => {
+        console.warn("[dev-auth] Профайл уншиж чадсангүй — хуурамч админ:", cause);
+        return {
+          ...DEV_ADMIN,
+          photo_url: "",
+          aimags: [],
+          callings: [],
+          can_notify: true,
+          can_code: true,
+        } as unknown as AppUser;
+      })
+  : getCurrentUser;
 
 export default function AdminGuard({ children, requireAdmin = false }: Props) {
   const router = useRouter();
@@ -84,7 +104,7 @@ export default function AdminGuard({ children, requireAdmin = false }: Props) {
    * системд үлддэг байв.
    */
   const validate = useCallback(async () => {
-    if (!auth.currentUser) {
+    if (!DEV_AUTH_BYPASS && !auth.currentUser) {
       router.replace("/login");
       return;
     }
@@ -92,7 +112,7 @@ export default function AdminGuard({ children, requireAdmin = false }: Props) {
     let profile;
 
     try {
-      profile = await getCurrentUser();
+      profile = await loadProfile();
     } catch (cause) {
       // Сүлжээний тасалдлаас болж хэрэглэгчийг гаргахгүй — эрхийн татгалзлыг
       // apiFetch өөрөө барьж forceSignOut дуудна.
@@ -192,14 +212,19 @@ export default function AdminGuard({ children, requireAdmin = false }: Props) {
   }, []);
 
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, (firebaseUser) => {
-      if (!firebaseUser) {
-        router.replace("/login");
-        return;
-      }
+    // Dev горимд Firebase сессийг хүлээхгүй — шууд шалгана
+    const devKick = DEV_AUTH_BYPASS ? window.setTimeout(validate, 0) : undefined;
 
-      validate();
-    });
+    const unsub = DEV_AUTH_BYPASS
+      ? () => {}
+      : onAuthStateChanged(auth, (firebaseUser) => {
+          if (!firebaseUser) {
+            router.replace("/login");
+            return;
+          }
+
+          validate();
+        });
 
     // Таб руу буцаж ирэхэд шалгана — өөр цонхонд байх зуур хаасан байж болно
     const onVisible = () => {
@@ -235,6 +260,7 @@ export default function AdminGuard({ children, requireAdmin = false }: Props) {
 
     return () => {
       unsub();
+      window.clearTimeout(devKick);
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener(NOTIFICATION_RECEIVED_EVENT, validate);
       window.clearInterval(timer);

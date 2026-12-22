@@ -1,6 +1,7 @@
 "use client";
 
 import { apiFetch } from "./apiClient";
+import { DEV_AUTH_BYPASS, DEV_BYPASS_TOKEN } from "./devAuth";
 import { auth } from "./firebase";
 
 /** Word/Excel хавсралт уу — Google Docs/Sheets-ээр засаж болно */
@@ -41,12 +42,16 @@ export const saveDocEditors = (postId: string, path: string, editors: string[]) 
 
 /** Word/Excel-ээр татна — зөвхөн засах эрхтэй гишүүн (засагдсан бол сүүлийн хувилбар) */
 export async function downloadLatestDoc(postId: string, path: string, fallbackName: string) {
-  await auth.authStateReady();
-  const currentUser = auth.currentUser;
-  if (!currentUser) throw new Error("Нэвтэрсэн байх шаардлагатай.");
+  let token = DEV_BYPASS_TOKEN;
+  if (!DEV_AUTH_BYPASS) {
+    await auth.authStateReady();
+    const currentUser = auth.currentUser;
+    if (!currentUser) throw new Error("Нэвтэрсэн байх шаардлагатай.");
+    token = await currentUser.getIdToken();
+  }
 
   const response = await fetch(`${base(postId)}/download?path=${encodeURIComponent(path)}`, {
-    headers: { Authorization: `Bearer ${await currentUser.getIdToken()}` },
+    headers: { Authorization: `Bearer ${token}` },
   });
   if (!response.ok) {
     const payload = (await response.json().catch(() => ({}))) as { error?: string };

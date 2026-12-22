@@ -7,6 +7,7 @@ import { db } from "@/lib/db";
 import { devices, users } from "@/lib/db/schema";
 import { adminAuth } from "@/lib/firebaseAdmin";
 import { asRole, canManageCoding, canSendNotifications, isAdminRole, isSuperRole } from "@/lib/permissions";
+import { DEV_ADMIN, DEV_AUTH_BYPASS, DEV_BYPASS_TOKEN } from "@/lib/devAuth";
 import { backfillClaimsIfStale } from "./claims";
 
 import type { NextRequest } from "next/server";
@@ -57,6 +58,10 @@ export async function getCaller(request: NextRequest): Promise<Caller | null> {
 
   if (!idToken) return null;
 
+  if (DEV_AUTH_BYPASS && idToken === DEV_BYPASS_TOKEN) {
+    return getDevCaller();
+  }
+
   let decoded;
 
   try {
@@ -98,6 +103,41 @@ export async function getCaller(request: NextRequest): Promise<Caller | null> {
     // Токен зөв байсан — буруутай нь сан. 401 буцаах нь худал мэдээлэл болно.
     throw new ServiceUnavailableError(error);
   }
+}
+
+/**
+ * Локал нэвтрэлтгүй горим (@see lib/devAuth.ts).
+ *
+ * Сан холбогдсон бол түүн доторх эхний идэвхтэй супер админаар ажиллана —
+ * `created_by` зэрэг users руу заасан холбоос жинхэнэ мөртэй таарна.
+ * Сан байхгүй/хоосон бол санах ойн хуурамч супер админ буцаана.
+ */
+async function getDevCaller(): Promise<Caller> {
+  try {
+    const [user] = await db
+      .select()
+      .from(users)
+      .where(and(eq(users.role, "super"), eq(users.status, "active")))
+      .limit(1);
+    if (user) return { uid: user.uid, email: user.email, user };
+  } catch (error) {
+    console.warn("[dev-auth] Сан руу хандаж чадсангүй — хуурамч админ ашиглана:", error instanceof Error ? error.message : error);
+  }
+
+  const user = {
+    uid: DEV_ADMIN.uid,
+    email: DEV_ADMIN.email,
+    firstName: DEV_ADMIN.first_name,
+    lastName: DEV_ADMIN.last_name,
+    role: DEV_ADMIN.role,
+    status: DEV_ADMIN.status,
+    aimags: [],
+    callings: [],
+    canNotify: true,
+    canCode: true,
+  } as unknown as UserRow;
+
+  return { uid: DEV_ADMIN.uid, email: DEV_ADMIN.email, user };
 }
 
 /**
@@ -250,7 +290,8 @@ export async function requireActiveUser(request: NextRequest) {
     } as const;
   }
 
-  const deviceBlockCode = await checkDevice(caller.uid, request);
+  // Dev горимд төхөөрөмжийн бүртгэлийг алгасна — сан байхгүй байж болно
+  const deviceBlockCode = DEV_AUTH_BYPASS ? null : await checkDevice(caller.uid, request);
   if (deviceBlockCode) {
     return {
       error: forbidden(
