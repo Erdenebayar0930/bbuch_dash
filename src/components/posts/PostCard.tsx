@@ -52,7 +52,15 @@ type PostCardProps = {
    * огноо. Бичсэн хүн харагдахгүй (Үгийн үйлчлэлийн самбарууд).
    */
   layout?: "card" | "list";
+  /** Огнооны зөвхөн оныг харуулна (Гарын авлагын самбарууд) */
+  yearOnly?: boolean;
 };
+
+/** Нийтлэлийн огноо — `yearOnly` бол зөвхөн он (`2025`) */
+function postDateLabel(post: Post, yearOnly: boolean): string {
+  const date = formatPostPeriod(post.period || postDateKey(post.createdAt));
+  return yearOnly ? date.slice(0, 4) : date;
+}
 
 type DocActions = Pick<PostCardProps, "documents" | "canAttachDocs" | "onChanged">;
 
@@ -79,6 +87,7 @@ export default function PostCard({
   canAttachDocs,
   onChanged,
   layout = "card",
+  yearOnly = false,
 }: PostCardProps) {
   const docActions: DocActions = { documents, canAttachDocs, onChanged };
   const [detailOpen, setDetailOpen] = useState(false);
@@ -228,6 +237,7 @@ export default function PostCard({
           onOpenImage={onOpenImage}
           footer={footer}
           hideAuthor={layout === "list"}
+          yearOnly={yearOnly}
           {...docActions}
         />
       )}
@@ -238,6 +248,7 @@ export default function PostCard({
       <PostListRow
         post={post}
         menu={menu}
+        yearOnly={yearOnly}
         onOpen={() => setDetailOpen(true)}
         after={
           <>
@@ -273,7 +284,7 @@ export default function PostCard({
           </p>
           <p className="text-[13px] text-gray-500 dark:text-gray-400">
             {/* Огноо нь нийтэлсэн өдөр — цаг чухал биш */}
-            {formatPostPeriod(post.period || postDateKey(post.createdAt))}
+            {postDateLabel(post, yearOnly)}
             {post.edited && " · Засагдсан"}
           </p>
         </div>
@@ -513,6 +524,7 @@ type PostDetailProps = DocActions & {
   footer?: React.ReactNode;
   /** Бичсэн хүний оронд нийтлэлийн нэрийг толгойд харуулна */
   hideAuthor?: boolean;
+  yearOnly?: boolean;
 };
 
 /**
@@ -522,7 +534,15 @@ type PostDetailProps = DocActions & {
  * байж болох тул дотор нь `fixed` давхарга зөв харагдахгүй. Зургийг дарахад
  * ImageViewer (илүү өндөр z) дээр нь нээгдэнэ.
  */
-function PostDetail({ post, onClose, onOpenImage, footer, hideAuthor = false, ...docActions }: PostDetailProps) {
+function PostDetail({
+  post,
+  onClose,
+  onOpenImage,
+  footer,
+  hideAuthor = false,
+  yearOnly = false,
+  ...docActions
+}: PostDetailProps) {
   const images = post.media.filter((item) => item.kind === "image").map((item) => item.url);
   const videos = post.media.filter((item) => item.kind === "video");
   const embed = post.videoLink ? parseVideoLink(post.videoLink) : null;
@@ -556,7 +576,7 @@ function PostDetail({ post, onClose, onOpenImage, footer, hideAuthor = false, ..
               {hideAuthor ? postTitle(post) : post.authorName}
             </p>
             <p className="text-[13px] text-gray-500 dark:text-gray-400">
-              {formatPostPeriod(post.period || postDateKey(post.createdAt))}
+              {postDateLabel(post, yearOnly)}
               {post.edited && " · Засагдсан"}
             </p>
           </div>
@@ -706,7 +726,7 @@ function PostAudios({ post, large = false }: { post: Post; large?: boolean }) {
             >
               {audio.name || "Аудио"}
             </span>
-            <audio controls preload="none" src={audio.url} className="h-9 w-full" />
+            <audio controls preload="metadata" src={audio.url} className="h-9 w-full" />
           </span>
         </li>
       ))}
@@ -763,6 +783,7 @@ function PostThumb({ post }: { post: Post }) {
 type PostListRowProps = {
   post: Post;
   menu: React.ReactNode;
+  yearOnly?: boolean;
   onOpen: () => void;
   /** Мөрийн доор — хавсралт, зөвшөөрөл, дэлгэрэнгүй цонх */
   after: React.ReactNode;
@@ -773,7 +794,7 @@ type PostListRowProps = {
  * товч тайлбар. Бичсэн хүн харагдахгүй. Зураг/нэр дээр дарахад бүтэн
  * дэлгэцээр нээгдэнэ; MP3-ийг мөрөн дээрээ шууд сонсоно.
  */
-function PostListRow({ post, menu, onOpen, after }: PostListRowProps) {
+function PostListRow({ post, menu, yearOnly = false, onOpen, after }: PostListRowProps) {
   const title = postTitle(post);
   const body = post.body.trim();
   // Нэр нь бичвэрийн эхний мөр бол тайлбарт давтахгүй
@@ -830,7 +851,7 @@ function PostListRow({ post, menu, onOpen, after }: PostListRowProps) {
             <span className="-mr-1 -mt-1">{menu}</span>
           </div>
           <p className="text-[13px] text-gray-500 dark:text-gray-400">
-            {formatPostPeriod(post.period || postDateKey(post.createdAt))}
+            {postDateLabel(post, yearOnly)}
             {post.edited && " · Засагдсан"}
           </p>
           {description && (
@@ -842,7 +863,7 @@ function PostListRow({ post, menu, onOpen, after }: PostListRowProps) {
             <audio
               key={audio.path}
               controls
-              preload="none"
+              preload="metadata"
               src={audio.url}
               title={audio.name}
               className="mt-1 h-9 w-full max-w-md"

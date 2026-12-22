@@ -10,6 +10,7 @@ import PostAvatar from "@/components/posts/PostAvatar";
 import PostCard from "@/components/posts/PostCard";
 import PostComposer from "@/components/posts/PostComposer";
 import {
+  HANDBOOK_BOARDS,
   TAGGABLE_BOARDS,
   VIDEO_COMPRESS_BOARDS,
   WORD_BOARDS,
@@ -17,6 +18,7 @@ import {
   postDateKey,
   type PostBoard,
 } from "@/data/postOptions";
+import { useSinglePlayback } from "@/hooks/useSinglePlayback";
 import { canPostWord, isAdminRole } from "@/lib/permissions";
 import {
   createPost,
@@ -48,6 +50,7 @@ const newestFirst = (a: Post, b: Post) => b.createdAt.getTime() - a.createdAt.ge
 export default function PostFeed({ board = "home" }: { board?: PostBoard }) {
   const { user } = useUser();
   const isAdmin = isAdminRole(user?.role);
+  useSinglePlayback();
   const tagging = TAGGABLE_BOARDS.has(board);
   const compressVideos = VIDEO_COMPRESS_BOARDS.has(board);
   /** Самбарын аймаг — тэр аймгийн гишүүд Word/Excel нэмнэ */
@@ -57,6 +60,8 @@ export default function PostFeed({ board = "home" }: { board?: PostBoard }) {
    * «Мэдээлэл оруулах» товчны ард нуугдана — нийтлэлүүд дэлгэцийн дээд хэсэгт гарна.
    */
   const wordBoard = WORD_BOARDS.has(board);
+  // Гарын авлагад огнооны зөвхөн он харагдана
+  const handbookBoard = (HANDBOOK_BOARDS as readonly string[]).includes(board);
   const canCompose = !wordBoard || canPostWord(user?.role, user?.can_word_post);
   const [composerOpen, setComposerOpen] = useState(!wordBoard);
   /** Үгийн үйлчлэлд YouTube-ийн жагсаалт шиг мөр мөрөөр, бичсэн хүнгүй */
@@ -188,6 +193,7 @@ export default function PostFeed({ board = "home" }: { board?: PostBoard }) {
         canAttachDocs={own || isAdmin || (!!boardAimagKey && (user?.aimags ?? []).includes(boardAimagKey))}
         onChanged={place}
         layout={wordBoard ? "list" : "card"}
+        yearOnly={handbookBoard}
       />
     );
   };
