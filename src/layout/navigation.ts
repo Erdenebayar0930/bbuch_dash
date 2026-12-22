@@ -1,6 +1,7 @@
 import {
   Baby,
   Bell,
+  BookMarked,
   BookOpen,
   Boxes,
   Church,
@@ -114,6 +115,7 @@ function welfareMenu(aimag: string): NavItem {
  */
 export const navItems: NavItem[] = [
   { name: "Нүүр", path: "/", icon: LayoutGrid },
+  { name: "Үгийн үйлчлэл", path: "/word-ministry", icon: BookMarked },
   {
     // Эрх олгосон хүнд л — profileOptions.aimags дахь "dut" харьяалалтай гишүүд
     // (ба админ). API нь ч шалгана (@see data/postOptions.ts RESTRICTED_BOARDS).

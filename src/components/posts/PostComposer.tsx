@@ -19,8 +19,32 @@ import {
   type PostTag,
 } from "@/data/postOptions";
 import type { PostInput, PostMedia } from "@/lib/posts";
+import {
+  DEFAULT_VIDEO_QUALITY,
+  VIDEO_QUALITIES,
+  compressVideo,
+  type CompressJob,
+  type VideoQuality,
+} from "@/lib/videoCompress";
 import DateInput from "@/components/form/DateInput";
 import PostTagPicker from "@/components/posts/PostTagPicker";
+
+/** Шахахаас ӨМНӨХ эх бичлэгийн дээд хэмжээ — шахсаны дараа MAX_POST_VIDEO_BYTES шалгана */
+const MAX_SOURCE_VIDEO_BYTES = 8 * 1024 * 1024 * 1024;
+
+/** Компьютер дээр шахагдаж буй / шахагдсан бичлэг (@see lib/videoCompress.ts) */
+type VideoItem = {
+  id: number;
+  source: File;
+  quality: VideoQuality;
+  /** Шахсан үр дүн; шахаж байх үед null */
+  output: File | null;
+  /** 0–1, шахаж байх үед */
+  progress: number | null;
+  error: string | null;
+};
+
+let nextVideoId = 1;
 
 /** Зарим утас/хөтөч Office файлын төрлийг хоосон өгдөг — өргөтгөлөөр нь нөхнө */
 const TYPE_BY_EXTENSION: Record<string, string> = {
@@ -54,6 +78,11 @@ type PostComposerProps = {
   /** Нэр цохох талбар гаргах эсэх (@see TAGGABLE_BOARDS) */
   tagging?: boolean;
   initialTags?: PostTag[];
+  /**
+   * Бичлэгийг байршуулахаас өмнө компьютер дээр нь шахах эсэх — хэрэглэгч
+   * чанараа сонгоно (@see VIDEO_COMPRESS_BOARDS).
+   */
+  compressVideos?: boolean;
   /** Маягт доторх нэмэлт хэсэг (жишээ нь санал асуулга) — бичвэрийн доор */
   extra?: React.ReactNode;
   /** Нэмэлт хэсэг бөглөгдсөн бол бичвэр/файлгүй ч илгээж болно */
@@ -84,6 +113,7 @@ export default function PostComposer({
   initialMedia = [],
   tagging = false,
   initialTags = [],
+  compressVideos = false,
   extra,
   extraReady = false,
   extraInvalid = false,
@@ -116,6 +146,53 @@ export default function PostComposer({
   const previews = useMemo(() => files.map((file) => URL.createObjectURL(file)), [files]);
   useEffect(() => () => previews.forEach((url) => URL.revokeObjectURL(url)), [previews]);
 
+  const [videos, setVideos] = useState<VideoItem[]>([]);
+  /** Явагдаж буй шахалтууд — бичлэгийн id-аар; хасах/чанар солиход зогсооно */
+  const jobs = useRef(new Map<number, CompressJob>());
+  useEffect(() => {
+    const running = jobs.current;
+    return () => running.forEach((job) => job.cancel());
+  }, []);
+
+  const patchVideo = (id: number, patch: Partial<VideoItem>) =>
+    setVideos((prev) => prev.map((item) => (item.id === id ? { ...item, ...patch } : item)));
+
+  /** Сонгосон чанараар (дахин) шахна — өмнөх шахалт байвал зогсооно */
+  const startCompression = (id: number, source: File, quality: VideoQuality) => {
+    jobs.current.get(id)?.cancel();
+    const job = compressVideo(source, quality, (fraction) => patchVideo(id, { progress: fraction }));
+    jobs.current.set(id, job);
+    patchVideo(id, { quality, output: null, progress: quality === "original" ? null : 0, error: null });
+
+    job.result.then(
+      (output) => {
+        if (jobs.current.get(id) !== job) return;
+        jobs.current.delete(id);
+        patchVideo(id, { output, progress: null });
+      },
+      (cause) => {
+        if (jobs.current.get(id) !== job) return;
+        jobs.current.delete(id);
+        patchVideo(id, {
+          progress: null,
+          error: cause instanceof Error ? cause.message : "Бичлэг шахахад алдаа гарлаа.",
+        });
+      }
+    );
+  };
+
+  const removeVideo = (id: number) => {
+    jobs.current.get(id)?.cancel();
+    jobs.current.delete(id);
+    setVideos((prev) => prev.filter((item) => item.id !== id));
+  };
+
+  const compressing = videos.some((item) => item.progress !== null);
+  /** Шахсан ч 200MB-аас хэтэрсэн, эсвэл алдаатай бичлэг */
+  const videoProblem = videos.some(
+    (item) => item.error || (item.output && item.output.size > MAX_POST_VIDEO_BYTES)
+  );
+
   useEffect(() => {
     const element = textarea.current;
     if (!element) return;
@@ -123,7 +200,7 @@ export default function PostComposer({
     element.style.height = `${Math.min(element.scrollHeight, 480)}px`;
   }, [body]);
 
-  const total = keep.length + files.length;
+  const total = keep.length + files.length + videos.length;
   const linkTrimmed = videoLink.trim();
   const linkInvalid = linkTrimmed.length > 0 && !parseVideoLink(linkTrimmed);
 
@@ -133,8 +210,36 @@ export default function PostComposer({
   const periodIncomplete = !period || period > today || period < `${POST_PERIOD_MIN_YEAR}-01-01`;
 
   const pickFiles = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const picked = Array.from(event.target.files ?? []).map(withKnownType);
+    const all = Array.from(event.target.files ?? []).map(withKnownType);
     event.target.value = "";
+    if (all.length === 0) return;
+
+    // Шахах горимд бичлэг тусдаа жагсаалтад орж, компьютер дээр шахагдана
+    if (compressVideos) {
+      const sources = all.filter((file) => file.type.startsWith("video/"));
+      if (sources.length > 0) {
+        const allowed = sources.filter((file) => file.size <= MAX_SOURCE_VIDEO_BYTES);
+        const added = allowed.slice(0, Math.max(0, MAX_POST_MEDIA - total));
+        setError(
+          allowed.length < sources.length
+            ? "Бичлэг 8GB хүртэл байна."
+            : added.length < allowed.length
+              ? `Хамгийн ихдээ ${MAX_POST_MEDIA} файл оруулна.`
+              : null
+        );
+        const items = added.map((source) => ({
+          id: nextVideoId++,
+          source,
+          quality: DEFAULT_VIDEO_QUALITY,
+          output: null,
+          progress: 0,
+          error: null,
+        }));
+        setVideos((prev) => [...prev, ...items]);
+        items.forEach((item) => startCompression(item.id, item.source, item.quality));
+      }
+    }
+    const picked = compressVideos ? all.filter((file) => !file.type.startsWith("video/")) : all;
     if (picked.length === 0) return;
 
     const valid = picked.filter((file) =>
@@ -159,6 +264,8 @@ export default function PostComposer({
 
   const canSubmit =
     !busy &&
+    !compressing &&
+    !videoProblem &&
     !linkInvalid &&
     !periodIncomplete &&
     !extraInvalid &&
@@ -174,7 +281,7 @@ export default function PostComposer({
 
     setBusy(true);
     setError(null);
-    setProgress(files.length > 0 ? 0 : null);
+    setProgress(files.length + videos.length > 0 ? 0 : null);
 
     try {
       const ok = await onSubmit({
@@ -183,7 +290,7 @@ export default function PostComposer({
         period,
         tags: tagging ? tags : [],
         keep,
-        files,
+        files: [...files, ...videos.map((item) => item.output ?? item.source)],
         onProgress: setProgress,
       });
       if (ok && !onCancel) {
@@ -195,6 +302,7 @@ export default function PostComposer({
         setTags([]);
         onReset?.();
         setFiles([]);
+        setVideos([]);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Нийтлэхэд алдаа гарлаа.");
@@ -331,6 +439,87 @@ export default function PostComposer({
         </ul>
       )}
 
+      {videos.length > 0 && (
+        <ul className="flex flex-col gap-2">
+          {videos.map((item) => {
+            const tooBig = !!item.output && item.output.size > MAX_POST_VIDEO_BYTES;
+            return (
+              <li
+                key={item.id}
+                className="flex flex-col gap-2 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2.5 dark:border-white/10 dark:bg-white/[0.03]"
+              >
+                <div className="flex items-center gap-3">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-error-50 text-error-500 dark:bg-error-500/10">
+                    <Video className="h-5 w-5" strokeWidth={1.8} />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="font-reading block truncate text-theme-sm font-medium text-gray-800 dark:text-white/90">
+                      {item.source.name}
+                    </span>
+                    <span className="text-theme-xs text-gray-500 dark:text-gray-400">
+                      {formatFileSize(item.source.size)}
+                      {item.output && item.output !== item.source && (
+                        <span className={tooBig ? "text-error-600 dark:text-error-400" : "text-success-600 dark:text-success-400"}>
+                          {" → "}
+                          {formatFileSize(item.output.size)} (
+                          {Math.round((1 - item.output.size / item.source.size) * 100)}% багассан)
+                        </span>
+                      )}
+                    </span>
+                  </span>
+                  <select
+                    value={item.quality}
+                    onChange={(event) =>
+                      startCompression(item.id, item.source, event.target.value as VideoQuality)
+                    }
+                    disabled={busy}
+                    aria-label="Бичлэгийн чанар"
+                    className={`${fieldClass.replace("w-full ", "")} h-9 w-36 shrink-0 py-0 pr-8 sm:w-48`}
+                  >
+                    {VIDEO_QUALITIES.map((option) => (
+                      <option key={option.key} value={option.key}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => removeVideo(item.id)}
+                    disabled={busy}
+                    aria-label={`${item.source.name} бичлэгийг хасах`}
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-gray-500 transition-colors hover:bg-gray-200 dark:text-gray-400 dark:hover:bg-white/10"
+                  >
+                    <X className="h-4 w-4" strokeWidth={2} />
+                  </button>
+                </div>
+
+                {item.progress !== null && (
+                  <div className="flex items-center gap-2">
+                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-gray-200 dark:bg-white/10">
+                      <div
+                        className="h-full bg-warning-500 transition-[width]"
+                        style={{ width: `${Math.round(item.progress * 100)}%` }}
+                      />
+                    </div>
+                    <span className="text-theme-xs text-gray-500 dark:text-gray-400">
+                      Шахаж байна {Math.round(item.progress * 100)}%
+                    </span>
+                  </div>
+                )}
+                {item.error && (
+                  <span className="text-theme-xs text-error-600 dark:text-error-400">{item.error}</span>
+                )}
+                {tooBig && (
+                  <span className="text-theme-xs text-error-600 dark:text-error-400">
+                    200MB-аас их байна — чанарыг бууруулна уу.
+                  </span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
       {docs.length > 0 && (
         <ul className="flex flex-col gap-2">
           {docs.map((doc) => (
@@ -442,7 +631,9 @@ export default function PostComposer({
             disabled={!canSubmit}
             className="h-9 rounded-lg bg-accent-600 px-5 text-theme-sm font-medium text-white transition-colors hover:bg-accent-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {busy
+            {compressing && !busy
+              ? "Бичлэг шахаж байна..."
+              : busy
               ? progress !== null
                 ? `Байршуулж байна ${Math.round(progress * 100)}%`
                 : "Түр хүлээнэ үү..."

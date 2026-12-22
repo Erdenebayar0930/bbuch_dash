@@ -9,7 +9,13 @@ import CampaignApproversModal from "@/components/finance/CampaignApproversModal"
 import PostAvatar from "@/components/posts/PostAvatar";
 import PostCard from "@/components/posts/PostCard";
 import PostComposer from "@/components/posts/PostComposer";
-import { TAGGABLE_BOARDS, boardAimag, postDateKey, type PostBoard } from "@/data/postOptions";
+import {
+  TAGGABLE_BOARDS,
+  VIDEO_COMPRESS_BOARDS,
+  boardAimag,
+  postDateKey,
+  type PostBoard,
+} from "@/data/postOptions";
 import { isAdminRole } from "@/lib/permissions";
 import {
   createPost,
@@ -42,6 +48,7 @@ export default function PostFeed({ board = "home" }: { board?: PostBoard }) {
   const { user } = useUser();
   const isAdmin = isAdminRole(user?.role);
   const tagging = TAGGABLE_BOARDS.has(board);
+  const compressVideos = VIDEO_COMPRESS_BOARDS.has(board);
   /** Самбарын аймаг — тэр аймгийн гишүүд Word/Excel нэмнэ */
   const boardAimagKey = boardAimag(board);
 
@@ -149,6 +156,7 @@ export default function PostFeed({ board = "home" }: { board?: PostBoard }) {
           initialPeriod={post.period || postDateKey(post.createdAt)}
           initialMedia={post.media}
           tagging={tagging}
+          compressVideos={compressVideos}
           initialTags={post.tags}
           submitLabel="Хадгалах"
           onCancel={() => setEditingId(null)}
@@ -181,7 +189,12 @@ export default function PostFeed({ board = "home" }: { board?: PostBoard }) {
       <div className="surface mx-auto flex w-full max-w-3xl gap-3 p-4">
         <PostAvatar name={authorName} photoUrl={user?.photoURL} />
         <div className="min-w-0 flex-1">
-          <PostComposer tagging={tagging} submitLabel="Нийтлэх" onSubmit={publish} />
+          <PostComposer
+            tagging={tagging}
+            compressVideos={compressVideos}
+            submitLabel="Нийтлэх"
+            onSubmit={publish}
+          />
         </div>
       </div>
 

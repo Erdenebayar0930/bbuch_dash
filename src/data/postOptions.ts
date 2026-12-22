@@ -115,6 +115,9 @@ export function formatPostPeriod(period: string): string {
  */
 export const POST_BOARDS = {
   home: { url: "/", label: "Нүүр" },
+  // Үгийн үйлчлэлийн табууд — он сартай бичлэг (@see app/(dashboard)/word-ministry)
+  "word-hour": { url: "/word-ministry", label: "Үгийн цаг" },
+  "handbook-live": { url: "/word-ministry", label: "Гарын авлагын лайв" },
   tithe: { url: "/finance/allocation", label: "1/10 ба өргөлийн талаар" },
   land: { url: "/finance/land-tithe", label: "Газрын 1/10-ийн талаар" },
   "tithe-giving": { url: "/finance/allocation", label: "1/10 ба өргөл: Өргөж буй байдал" },
@@ -195,6 +198,15 @@ export const NO_REVIEW_BOARDS: ReadonlySet<PostBoard> = new Set<PostBoard>([
  * хүний) нэрийг жагсааж тэмдэглэнэ. Бусад самбарт нэрийн талбар гарахгүй.
  */
 export const TAGGABLE_BOARDS: ReadonlySet<PostBoard> = new Set<PostBoard>(["praise-hall-orders"]);
+
+/**
+ * Бичлэгийг байршуулахаас өмнө хэрэглэгчийн компьютер дээр чанар сонгож
+ * шахдаг самбар (@see lib/videoCompress.ts) — урт бичлэг оруулдаг хэсгүүд.
+ */
+export const VIDEO_COMPRESS_BOARDS: ReadonlySet<PostBoard> = new Set<PostBoard>([
+  "word-hour",
+  "handbook-live",
+]);
 
 /** Цохсон нэр — `uid` нь системийн гишүүн бол, гараар бичсэн нэр бол null */
 export type PostTag = { uid: string | null; name: string };
