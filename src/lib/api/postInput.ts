@@ -7,6 +7,7 @@ import {
   POST_PERIOD_MIN_YEAR,
   MAX_POST_LENGTH,
   postDateKey,
+  MAX_POST_AUDIO_BYTES,
   MAX_POST_FILE_BYTES,
   MAX_POST_FILE_NAME,
   MAX_POST_LINK_LENGTH,
@@ -21,12 +22,24 @@ import { posts, users } from "@/lib/db/schema";
 import { isStoredFileUrl } from "@/lib/storageUrl";
 
 export type PostMedia = {
-  kind: "image" | "video" | "file";
+  kind: "image" | "video" | "audio" | "file";
   url: string;
   path: string;
   name?: string;
   size?: number;
+  /** Аудиогийн нүүр зураг */
+  cover?: { url: string; path: string };
 };
+
+/** Нүүр зураг — зөвхөн зургийн өргөтгөлтэй хадгалсан файл */
+const IMAGE_PATH = /\.(jpg|png|webp|gif|avif|heic|heif|bmp)$/i;
+
+/** Харуулах нэр — удирдах тэмдэгтүүдийг хасна */
+const cleanLabel = (value: unknown) =>
+  typeof value === "string" ? value.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, MAX_POST_FILE_NAME) : "";
+
+const cleanSize = (value: unknown, max: number) =>
+  typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= max ? Math.round(value) : 0;
 
 /** Сервер дээрх (`/uploads/...`) эсвэл Firebase-д үлдсэн хуучин файл */
 const isStorageUrl = isStoredFileUrl;
@@ -99,28 +112,38 @@ export function readPost(
   const media: PostMedia[] = [];
 
   for (const item of rawMedia) {
-    const { kind, url, path, name, size } = (item ?? {}) as Record<string, unknown>;
-    if (
-      (kind !== "image" && kind !== "video" && kind !== "file") ||
-      typeof url !== "string" ||
-      typeof path !== "string" ||
-      !isStorageUrl(url) ||
-      path.includes("..") ||
-      !(path.startsWith(ownPrefix) || keepPaths.includes(path))
-    ) {
+    const { kind, url, path, name, size, cover } = (item ?? {}) as Record<string, unknown>;
+    const ownFile = (fileUrl: unknown, filePath: unknown): filePath is string =>
+      typeof fileUrl === "string" &&
+      typeof filePath === "string" &&
+      isStorageUrl(fileUrl) &&
+      !filePath.includes("..") &&
+      (filePath.startsWith(ownPrefix) || keepPaths.includes(filePath));
+
+    if ((kind !== "image" && kind !== "video" && kind !== "audio" && kind !== "file") || !ownFile(url, path)) {
       return { ok: false, error: "Файлын мэдээлэл буруу байна." };
     }
+    const fileUrl = url as string;
     if (kind === "file") {
-      // Нэр нь зөвхөн харуулах зорилготой — удирдах тэмдэгтүүдийг хасна
-      const cleanName =
-        typeof name === "string" ? name.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, MAX_POST_FILE_NAME) : "";
-      const cleanSize =
-        typeof size === "number" && Number.isFinite(size) && size >= 0 && size <= MAX_POST_FILE_BYTES
-          ? Math.round(size)
-          : 0;
-      media.push({ kind, url, path, name: cleanName || "Файл", size: cleanSize });
+      media.push({ kind, url: fileUrl, path, name: cleanLabel(name) || "Файл", size: cleanSize(size, MAX_POST_FILE_BYTES) });
+    } else if (kind === "audio") {
+      const entry: PostMedia = {
+        kind,
+        url: fileUrl,
+        path,
+        name: cleanLabel(name) || "Аудио",
+        size: cleanSize(size, MAX_POST_AUDIO_BYTES),
+      };
+      if (cover !== undefined && cover !== null) {
+        const { url: coverUrl, path: coverPath } = cover as Record<string, unknown>;
+        if (!ownFile(coverUrl, coverPath) || !IMAGE_PATH.test(coverPath)) {
+          return { ok: false, error: "Аудиогийн нүүр зураг буруу байна." };
+        }
+        entry.cover = { url: coverUrl as string, path: coverPath };
+      }
+      media.push(entry);
     } else {
-      media.push({ kind, url, path });
+      media.push({ kind, url: fileUrl, path });
     }
   }
 

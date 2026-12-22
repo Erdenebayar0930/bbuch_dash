@@ -1,7 +1,7 @@
 import { and, eq, notInArray } from "drizzle-orm";
 import { NextResponse } from "next/server";
 
-import { NO_REVIEW_BOARDS, TAGGABLE_BOARDS, isPostBoard } from "@/data/postOptions";
+import { NO_REVIEW_BOARDS, TAGGABLE_BOARDS, isPostBoard, mediaPaths } from "@/data/postOptions";
 import { badRequest, forbidden, requireActiveUser, serverError } from "@/lib/api/auth";
 import { trashStored } from "@/lib/api/fileStore";
 import { periodDate, readPost, readPostRow } from "@/lib/api/postInput";
@@ -72,7 +72,7 @@ export async function PATCH(
     const parsed = readPost(
       await request.json().catch(() => ({})),
       caller.uid,
-      (existing.media ?? []).map((item) => item.path),
+      (existing.media ?? []).flatMap(mediaPaths),
       isPostBoard(existing.board) && TAGGABLE_BOARDS.has(existing.board)
     );
     if (!parsed.ok) return badRequest(parsed.error);
@@ -101,13 +101,13 @@ export async function PATCH(
       .where(eq(posts.id, id));
 
     if (!approver) await notifyPostApprovers({ ...parsed.value, board: existing.board }, caller.uid, true);
-    const keptPaths = (parsed.value.media ?? []).map((item) => item.path);
+    const keptPaths = (parsed.value.media ?? []).flatMap(mediaPaths);
     await dropDocuments(id, keptPaths);
 
     // Бусдын нэмсэн Word/Excel-ийг эзэн хасвал — клиент тэр файлыг устгах эрхгүй тул сервер цэвэрлэнэ
-    for (const item of existing.media ?? []) {
-      if (!keptPaths.includes(item.path) && !item.path.startsWith(`posts/${caller.uid}/`)) {
-        await trashStored(item.path).catch((error) => console.error("Хасагдсан файлыг устгаж чадсангүй:", error));
+    for (const path of (existing.media ?? []).flatMap(mediaPaths)) {
+      if (!keptPaths.includes(path) && !path.startsWith(`posts/${caller.uid}/`)) {
+        await trashStored(path).catch((error) => console.error("Хасагдсан файлыг устгаж чадсангүй:", error));
       }
     }
 
@@ -141,9 +141,9 @@ export async function DELETE(
     console.log("[posts] нийтлэл устгав", { post: id, by: caller.uid, files: (existing.media ?? []).length });
 
     // Бусдын нэмсэн хавсралтыг клиент устгах эрхгүй — сервер цэвэрлэнэ
-    for (const item of existing.media ?? []) {
-      if (!item.path.startsWith(`posts/${caller.uid}/`)) {
-        await trashStored(item.path).catch((error) => console.error("Хавсралтын файлыг устгаж чадсангүй:", error));
+    for (const path of (existing.media ?? []).flatMap(mediaPaths)) {
+      if (!path.startsWith(`posts/${caller.uid}/`)) {
+        await trashStored(path).catch((error) => console.error("Хавсралтын файлыг устгаж чадсангүй:", error));
       }
     }
 

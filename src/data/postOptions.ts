@@ -32,6 +32,21 @@ export const POST_FILE_ACCEPT = ".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx," + POST_
 /** Хавсралтын нэрийн дээд урт */
 export const MAX_POST_FILE_NAME = 200;
 
+/** Нэг аудио (MP3) файлын дээд хэмжээ — сервер (lib/api/fileStore.ts) ч мөн шалгана */
+export const MAX_POST_AUDIO_BYTES = 200 * 1024 * 1024;
+
+/** Аудио — зөвхөн MP3. Зарим хөтөч `audio/mp3` гэж өгдөг. */
+export const POST_AUDIO_TYPES = ["audio/mpeg", "audio/mp3"];
+
+export const POST_AUDIO_ACCEPT = ".mp3,audio/mpeg";
+
+/**
+ * Нийтлэлийн нэг файлын хадгалсан бүх зам — аудиогийн нүүр зураг (`cover`)
+ * тусдаа файл тул устгах, засварт үлдээхэд хамт тооцно.
+ */
+export const mediaPaths = (item: { path: string; cover?: { path: string } | null }): string[] =>
+  item.cover?.path ? [item.path, item.cover.path] : [item.path];
+
 /** 1536000 → «1.5 MB» */
 export function formatFileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;

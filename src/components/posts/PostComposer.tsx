@@ -1,15 +1,19 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { CalendarDays, FileText, ImagePlus, Link2, Paperclip, Video, X } from "lucide-react";
+import { CalendarDays, FileText, ImagePlus, Link2, Music, Paperclip, Video, X } from "lucide-react";
 
 import {
+  MAX_POST_AUDIO_BYTES,
   MAX_POST_FILE_BYTES,
+  MAX_POST_FILE_NAME,
   MAX_POST_IMAGE_BYTES,
   MAX_POST_LENGTH,
   MAX_POST_LINK_LENGTH,
   MAX_POST_MEDIA,
   MAX_POST_VIDEO_BYTES,
+  POST_AUDIO_ACCEPT,
+  POST_AUDIO_TYPES,
   POST_FILE_ACCEPT,
   POST_FILE_TYPES,
   POST_PERIOD_MIN_YEAR,
@@ -18,6 +22,7 @@ import {
   parseVideoLink,
   type PostTag,
 } from "@/data/postOptions";
+import { readAudioTags } from "@/lib/audioTags";
 import type { PostInput, PostMedia } from "@/lib/posts";
 import {
   DEFAULT_VIDEO_QUALITY,
@@ -46,6 +51,23 @@ type VideoItem = {
 
 let nextVideoId = 1;
 
+/** Шинээр оруулж буй аудио (MP3) — нэр, нүүр зурагтай */
+type AudioItem = {
+  id: number;
+  file: File;
+  title: string;
+  cover: File | null;
+  /** Нүүр зургийн урьдчилан харах blob URL */
+  coverUrl: string | null;
+};
+
+let nextAudioId = 1;
+
+/** MP3 нэрээс өргөтгөлийг хасна — «Номлол 12.mp3» → «Номлол 12» */
+const baseName = (name: string) => name.replace(/\.[a-z0-9]{1,5}$/i, "");
+
+const isAudio = (file: File) => POST_AUDIO_TYPES.includes(file.type);
+
 /** Зарим утас/хөтөч Office файлын төрлийг хоосон өгдөг — өргөтгөлөөр нь нөхнө */
 const TYPE_BY_EXTENSION: Record<string, string> = {
   pdf: "application/pdf",
@@ -55,6 +77,7 @@ const TYPE_BY_EXTENSION: Record<string, string> = {
   xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   ppt: "application/vnd.ms-powerpoint",
   pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  mp3: "audio/mpeg",
 };
 
 function withKnownType(file: File): File {
@@ -141,6 +164,10 @@ export default function PostComposer({
   const imageInput = useRef<HTMLInputElement>(null);
   const videoInput = useRef<HTMLInputElement>(null);
   const docInput = useRef<HTMLInputElement>(null);
+  const audioInput = useRef<HTMLInputElement>(null);
+  const coverInput = useRef<HTMLInputElement>(null);
+  /** Нүүр зураг сонгож буй аудиогийн id */
+  const coverTarget = useRef<number | null>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
 
   const previews = useMemo(() => files.map((file) => URL.createObjectURL(file)), [files]);
@@ -187,6 +214,84 @@ export default function PostComposer({
     setVideos((prev) => prev.filter((item) => item.id !== id));
   };
 
+  const [audios, setAudios] = useState<AudioItem[]>([]);
+  /** Нүүр зургийн blob URL-ууд — хаагдахад чөлөөлнө */
+  const coverUrls = useRef(new Set<string>());
+  useEffect(() => {
+    const urls = coverUrls.current;
+    return () => urls.forEach((url) => URL.revokeObjectURL(url));
+  }, []);
+
+  const coverUrlOf = (file: File) => {
+    const url = URL.createObjectURL(file);
+    coverUrls.current.add(url);
+    return url;
+  };
+  const dropCoverUrl = (url: string | null) => {
+    if (!url) return;
+    URL.revokeObjectURL(url);
+    coverUrls.current.delete(url);
+  };
+
+  const patchAudio = (id: number, patch: Partial<AudioItem>) =>
+    setAudios((prev) => prev.map((item) => (item.id === id ? { ...item, ...patch } : item)));
+
+  const setAudioCover = (id: number, cover: File | null) =>
+    setAudios((prev) =>
+      prev.map((item) => {
+        if (item.id !== id) return item;
+        dropCoverUrl(item.coverUrl);
+        return { ...item, cover, coverUrl: cover ? coverUrlOf(cover) : null };
+      })
+    );
+
+  const removeAudio = (id: number) =>
+    setAudios((prev) => {
+      dropCoverUrl(prev.find((item) => item.id === id)?.coverUrl ?? null);
+      return prev.filter((item) => item.id !== id);
+    });
+
+  /** MP3 нэмнэ — файлд хадгалагдсан нэр, нүүр зураг байвал урьдчилж бөглөнө */
+  const addAudios = (picked: File[]) => {
+    const items: AudioItem[] = picked.map((file) => ({
+      id: nextAudioId++,
+      file,
+      title: baseName(file.name),
+      cover: null,
+      coverUrl: null,
+    }));
+    setAudios((prev) => [...prev, ...items]);
+
+    for (const item of items) {
+      void readAudioTags(item.file).then(({ title, cover }) => {
+        setAudios((prev) =>
+          prev.map((current) => {
+            if (current.id !== item.id) return current;
+            const next = { ...current };
+            // Хэрэглэгч өөрөө өөрчлөөгүй бол л сольно
+            if (title && current.title === item.title) next.title = title;
+            if (cover && !current.cover && cover.size <= MAX_POST_IMAGE_BYTES) {
+              next.cover = cover;
+              next.coverUrl = coverUrlOf(cover);
+            }
+            return next;
+          })
+        );
+      });
+    }
+  };
+
+  const pickCover = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    const id = coverTarget.current;
+    if (!file || id === null) return;
+    if (!file.type.startsWith("image/")) return setError("Нүүр зурагт зөвхөн зураг сонгоно.");
+    if (file.size > MAX_POST_IMAGE_BYTES) return setError("Нүүр зураг 10MB хүртэл байна.");
+    setError(null);
+    setAudioCover(id, file);
+  };
+
   const compressing = videos.some((item) => item.progress !== null);
   /** Шахсан ч 200MB-аас хэтэрсэн, эсвэл алдаатай бичлэг */
   const videoProblem = videos.some(
@@ -200,7 +305,11 @@ export default function PostComposer({
     element.style.height = `${Math.min(element.scrollHeight, 480)}px`;
   }, [body]);
 
-  const total = keep.length + files.length + videos.length;
+  const total = keep.length + files.length + videos.length + audios.length;
+  /** Аудио бүр нэртэй байна */
+  const audioUntitled =
+    audios.some((item) => !item.title.trim()) ||
+    keep.some((item) => item.kind === "audio" && !item.name?.trim());
   const linkTrimmed = videoLink.trim();
   const linkInvalid = linkTrimmed.length > 0 && !parseVideoLink(linkTrimmed);
 
@@ -214,12 +323,32 @@ export default function PostComposer({
     event.target.value = "";
     if (all.length === 0) return;
 
+    // MP3 нь нэр, нүүр зурагтай тусдаа жагсаалтад орно
+    const sounds = all.filter(isAudio);
+    let room = MAX_POST_MEDIA - total;
+    if (sounds.length > 0) {
+      const allowed = sounds.filter((file) => file.size <= MAX_POST_AUDIO_BYTES);
+      const added = allowed.slice(0, Math.max(0, room));
+      setError(
+        allowed.length < sounds.length
+          ? "MP3 200MB хүртэл байна."
+          : added.length < allowed.length
+            ? `Хамгийн ихдээ ${MAX_POST_MEDIA} файл оруулна.`
+            : null
+      );
+      addAudios(added);
+      room -= added.length;
+    }
+    const rest = all.filter((file) => !isAudio(file));
+    if (rest.length === 0) return;
+
     // Шахах горимд бичлэг тусдаа жагсаалтад орж, компьютер дээр шахагдана
     if (compressVideos) {
-      const sources = all.filter((file) => file.type.startsWith("video/"));
+      const sources = rest.filter((file) => file.type.startsWith("video/"));
       if (sources.length > 0) {
         const allowed = sources.filter((file) => file.size <= MAX_SOURCE_VIDEO_BYTES);
-        const added = allowed.slice(0, Math.max(0, MAX_POST_MEDIA - total));
+        const added = allowed.slice(0, Math.max(0, room));
+        room -= added.length;
         setError(
           allowed.length < sources.length
             ? "Бичлэг 8GB хүртэл байна."
@@ -239,7 +368,7 @@ export default function PostComposer({
         items.forEach((item) => startCompression(item.id, item.source, item.quality));
       }
     }
-    const picked = compressVideos ? all.filter((file) => !file.type.startsWith("video/")) : all;
+    const picked = compressVideos ? rest.filter((file) => !file.type.startsWith("video/")) : rest;
     if (picked.length === 0) return;
 
     const valid = picked.filter((file) =>
@@ -249,10 +378,9 @@ export default function PostComposer({
           ? file.size <= MAX_POST_VIDEO_BYTES
           : isDocument(file) && file.size <= MAX_POST_FILE_BYTES
     );
-    const room = MAX_POST_MEDIA - total;
 
     if (valid.length < picked.length) {
-      setError("Зураг 10MB, видео 200MB, PDF/Word/Excel/PowerPoint файл 25MB хүртэл байна.");
+      setError("Зураг 10MB, видео 200MB, MP3 200MB, PDF/Word/Excel/PowerPoint файл 25MB хүртэл байна.");
     } else if (valid.length > room) {
       setError(`Хамгийн ихдээ ${MAX_POST_MEDIA} файл оруулна.`);
     } else {
@@ -266,6 +394,7 @@ export default function PostComposer({
     !busy &&
     !compressing &&
     !videoProblem &&
+    !audioUntitled &&
     !linkInvalid &&
     !periodIncomplete &&
     !extraInvalid &&
@@ -281,7 +410,7 @@ export default function PostComposer({
 
     setBusy(true);
     setError(null);
-    setProgress(files.length + videos.length > 0 ? 0 : null);
+    setProgress(files.length + videos.length + audios.length > 0 ? 0 : null);
 
     try {
       const ok = await onSubmit({
@@ -291,6 +420,7 @@ export default function PostComposer({
         tags: tagging ? tags : [],
         keep,
         files: [...files, ...videos.map((item) => item.output ?? item.source)],
+        audios: audios.map((item) => ({ file: item.file, title: item.title.trim(), cover: item.cover })),
         onProgress: setProgress,
       });
       if (ok && !onCancel) {
@@ -303,6 +433,8 @@ export default function PostComposer({
         onReset?.();
         setFiles([]);
         setVideos([]);
+        audios.forEach((item) => dropCoverUrl(item.coverUrl));
+        setAudios([]);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Нийтлэхэд алдаа гарлаа.");
@@ -334,7 +466,7 @@ export default function PostComposer({
   ];
 
   const thumbs = [
-    ...keep.filter((item) => item.kind !== "file").map((item) => ({
+    ...keep.filter((item) => item.kind === "image" || item.kind === "video").map((item) => ({
       key: item.path,
       src: item.url,
       video: item.kind === "video",
@@ -520,6 +652,42 @@ export default function PostComposer({
         </ul>
       )}
 
+      {(audios.length > 0 || keep.some((item) => item.kind === "audio")) && (
+        <ul className="flex flex-col gap-2">
+          {keep
+            .filter((item) => item.kind === "audio")
+            .map((item) => (
+              <AudioRow
+                key={item.path}
+                title={item.name ?? ""}
+                size={item.size ?? 0}
+                coverUrl={item.cover?.url ?? null}
+                busy={busy}
+                onTitle={(title) =>
+                  setKeep((prev) => prev.map((other) => (other.path === item.path ? { ...other, name: title } : other)))
+                }
+                onRemove={() => setKeep((prev) => prev.filter((other) => other.path !== item.path))}
+              />
+            ))}
+          {audios.map((item) => (
+            <AudioRow
+              key={item.id}
+              title={item.title}
+              size={item.file.size}
+              coverUrl={item.coverUrl}
+              busy={busy}
+              onTitle={(title) => patchAudio(item.id, { title })}
+              onPickCover={() => {
+                coverTarget.current = item.id;
+                coverInput.current?.click();
+              }}
+              onClearCover={item.cover ? () => setAudioCover(item.id, null) : undefined}
+              onRemove={() => removeAudio(item.id)}
+            />
+          ))}
+        </ul>
+      )}
+
       {docs.length > 0 && (
         <ul className="flex flex-col gap-2">
           {docs.map((doc) => (
@@ -572,6 +740,8 @@ export default function PostComposer({
         <input ref={imageInput} type="file" accept="image/*" multiple onChange={pickFiles} className="hidden" />
         <input ref={videoInput} type="file" accept="video/*" multiple onChange={pickFiles} className="hidden" />
         <input ref={docInput} type="file" accept={POST_FILE_ACCEPT} multiple onChange={pickFiles} className="hidden" />
+        <input ref={audioInput} type="file" accept={POST_AUDIO_ACCEPT} multiple onChange={pickFiles} className="hidden" />
+        <input ref={coverInput} type="file" accept="image/*" onChange={pickCover} className="hidden" />
         <button
           type="button"
           onClick={() => imageInput.current?.click()}
@@ -598,6 +768,15 @@ export default function PostComposer({
         >
           <Paperclip className="h-5 w-5 text-blue-light-500" strokeWidth={1.8} />
           Файл
+        </button>
+        <button
+          type="button"
+          onClick={() => audioInput.current?.click()}
+          disabled={busy || total >= MAX_POST_MEDIA}
+          className={toolClass}
+        >
+          <Music className="h-5 w-5 text-warning-500" strokeWidth={1.8} />
+          MP3
         </button>
         <button
           type="button"
@@ -642,5 +821,91 @@ export default function PostComposer({
         </div>
       </div>
     </form>
+  );
+}
+
+type AudioRowProps = {
+  title: string;
+  size: number;
+  coverUrl: string | null;
+  busy: boolean;
+  onTitle: (title: string) => void;
+  /** Шинэ аудиод л — хадгалсан аудиогийн зургийг солихгүй */
+  onPickCover?: () => void;
+  onClearCover?: () => void;
+  onRemove: () => void;
+};
+
+/** MP3-ийн мөр — нүүр зураг (дарж сонгоно), нэр, хэмжээ */
+function AudioRow({ title, size, coverUrl, busy, onTitle, onPickCover, onClearCover, onRemove }: AudioRowProps) {
+  const cover = coverUrl ? (
+    /* eslint-disable-next-line @next/next/no-img-element -- Storage/түр blob URL */
+    <img src={coverUrl} alt="" className="h-full w-full object-cover" />
+  ) : (
+    <span className="flex h-full w-full flex-col items-center justify-center gap-0.5 text-warning-500">
+      <Music className="h-6 w-6" strokeWidth={1.8} />
+      {onPickCover && <span className="text-[10px] leading-tight text-gray-500 dark:text-gray-400">Зураг</span>}
+    </span>
+  );
+
+  return (
+    <li className="flex items-center gap-3 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2.5 dark:border-white/10 dark:bg-white/[0.03]">
+      <span className="relative shrink-0">
+        {onPickCover ? (
+          <button
+            type="button"
+            onClick={onPickCover}
+            disabled={busy}
+            title="Нүүр зураг сонгох"
+            aria-label="Нүүр зураг сонгох"
+            className="block h-16 w-16 overflow-hidden rounded-md border border-dashed border-gray-300 bg-white transition-colors hover:border-accent-400 dark:border-white/20 dark:bg-white/5"
+          >
+            {cover}
+          </button>
+        ) : (
+          <span className="block h-16 w-16 overflow-hidden rounded-md border border-gray-200 bg-white dark:border-white/10 dark:bg-white/5">
+            {cover}
+          </span>
+        )}
+        {onClearCover && (
+          <button
+            type="button"
+            onClick={onClearCover}
+            disabled={busy}
+            aria-label="Нүүр зургийг хасах"
+            className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-gray-900/80 text-white hover:bg-gray-900"
+          >
+            <X className="h-3 w-3" strokeWidth={2.2} />
+          </button>
+        )}
+      </span>
+
+      <span className="flex min-w-0 flex-1 flex-col gap-1">
+        <input
+          type="text"
+          value={title}
+          onChange={(event) => onTitle(event.target.value)}
+          disabled={busy}
+          maxLength={MAX_POST_FILE_NAME}
+          placeholder="MP3-ийн нэр"
+          aria-label="MP3-ийн нэр"
+          className={`${fieldClass} h-9 ${title.trim() ? "" : "border-error-400 dark:border-error-500/60"}`}
+        />
+        <span className="text-theme-xs text-gray-500 dark:text-gray-400">
+          MP3{size > 0 && ` · ${formatFileSize(size)}`}
+          {!title.trim() && <span className="text-error-600 dark:text-error-400"> · Нэр оруулна уу</span>}
+        </span>
+      </span>
+
+      <button
+        type="button"
+        onClick={onRemove}
+        disabled={busy}
+        aria-label={`${title || "MP3"} аудиог хасах`}
+        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-gray-500 transition-colors hover:bg-gray-200 dark:text-gray-400 dark:hover:bg-white/10"
+      >
+        <X className="h-4 w-4" strokeWidth={2} />
+      </button>
+    </li>
   );
 }

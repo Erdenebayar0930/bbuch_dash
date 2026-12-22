@@ -11,6 +11,7 @@ import {
   FileText,
   Maximize2,
   MoreHorizontal,
+  Music,
   Pencil,
   Trash2,
   Undo2,
@@ -215,6 +216,8 @@ export default function PostCard({
           {images.length > 0 && <ImageGrid images={images} onOpen={onOpenImage} />}
         </div>
       )}
+
+      <PostAudios post={post} />
 
       {body && (
         <div className="px-4 pt-3">
@@ -550,6 +553,10 @@ function PostDetail({ post, onClose, onOpenImage, footer, ...docActions }: PostD
           </div>
         ))}
 
+        <div className="mx-auto w-full max-w-3xl">
+          <PostAudios post={post} large />
+        </div>
+
         {post.body && (
           <p className="mx-auto w-full max-w-3xl whitespace-pre-line break-words px-4 text-[17px] leading-8 text-gray-800 sm:px-0 dark:text-gray-100">
             {post.body}
@@ -627,5 +634,44 @@ function ImageGrid({ images, onOpen }: { images: string[]; onOpen: (src: string)
         </button>
       ))}
     </div>
+  );
+}
+
+/** MP3-ууд — нүүр зураг, нэр, тоглуулагч. `large` — дэлгэрэнгүй цонхонд. */
+function PostAudios({ post, large = false }: { post: Post; large?: boolean }) {
+  const audios = post.media.filter((item) => item.kind === "audio");
+  if (audios.length === 0) return null;
+
+  return (
+    <ul className={`flex flex-col gap-2 ${large ? "px-4 sm:px-0" : "px-4 pt-3"}`}>
+      {audios.map((audio) => (
+        <li
+          key={audio.path}
+          className="flex items-center gap-3 rounded-xl border border-gray-200 bg-gray-50 p-2.5 dark:border-white/10 dark:bg-white/[0.03]"
+        >
+          <span
+            className={`flex shrink-0 items-center justify-center overflow-hidden rounded-lg bg-warning-50 text-warning-500 dark:bg-warning-500/10 ${
+              large ? "h-24 w-24" : "h-16 w-16"
+            }`}
+          >
+            {audio.cover ? (
+              /* eslint-disable-next-line @next/next/no-img-element -- Storage URL */
+              <img src={audio.cover.url} alt="" loading="lazy" className="h-full w-full object-cover" />
+            ) : (
+              <Music className={large ? "h-9 w-9" : "h-7 w-7"} strokeWidth={1.6} />
+            )}
+          </span>
+          <span className="flex min-w-0 flex-1 flex-col gap-1.5">
+            <span
+              className={`truncate font-semibold text-gray-900 dark:text-white/90 ${large ? "text-[16px]" : "text-[14px]"}`}
+              title={audio.name}
+            >
+              {audio.name || "Аудио"}
+            </span>
+            <audio controls preload="none" src={audio.url} className="h-9 w-full" />
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }

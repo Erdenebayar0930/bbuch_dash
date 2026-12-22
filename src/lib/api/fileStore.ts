@@ -50,6 +50,12 @@ const VIDEO_TYPES: Record<string, string> = {
   "video/3gpp": "3gp",
 };
 
+/** Аудио — зөвхөн MP3. `audio/mpeg` нь сүүлд — өргөтгөлөөс төрөл гаргахад тэр нь сонгогдоно. */
+const AUDIO_TYPES: Record<string, string> = {
+  "audio/mp3": "mp3",
+  "audio/mpeg": "mp3",
+};
+
 const DOC_TYPES: Record<string, string> = {
   "application/pdf": "pdf",
   "application/msword": "doc",
@@ -62,7 +68,7 @@ const DOC_TYPES: Record<string, string> = {
 
 /** Өргөтгөл → Content-Type (файл түгээхэд) */
 export const CONTENT_TYPES: Record<string, string> = Object.fromEntries(
-  Object.entries({ ...IMAGE_TYPES, ...VIDEO_TYPES, ...DOC_TYPES }).map(([type, ext]) => [ext, type])
+  Object.entries({ ...IMAGE_TYPES, ...VIDEO_TYPES, ...AUDIO_TYPES, ...DOC_TYPES }).map(([type, ext]) => [ext, type])
 );
 
 /**
@@ -109,12 +115,18 @@ export const SCOPES: Record<string, Scope> = {
     write: "active",
     remove: "owner-or-admin",
     limit: (type) =>
-      type in IMAGE_TYPES ? 10 * MB : type in VIDEO_TYPES ? 200 * MB : type in DOC_TYPES ? 25 * MB : null,
+      type in IMAGE_TYPES
+        ? 10 * MB
+        : type in VIDEO_TYPES || type in AUDIO_TYPES
+          ? 200 * MB
+          : type in DOC_TYPES
+            ? 25 * MB
+            : null,
   },
 };
 
 export const extensionFor = (type: string) =>
-  IMAGE_TYPES[type] ?? VIDEO_TYPES[type] ?? DOC_TYPES[type] ?? null;
+  IMAGE_TYPES[type] ?? VIDEO_TYPES[type] ?? AUDIO_TYPES[type] ?? DOC_TYPES[type] ?? null;
 
 /** Замын нэг хэсэг — uid, UUID, Firebase ID г.м. */
 const SEGMENT = /^[A-Za-z0-9_-]{1,128}$/;

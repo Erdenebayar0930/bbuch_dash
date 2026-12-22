@@ -94,7 +94,7 @@ export async function createTaskUpdate(
   taskId: string,
   input: PostInput & { poll: { question: string; options: string[]; multi: boolean } | null }
 ): Promise<TaskUpdate> {
-  const uploaded = await uploadAll(uid, input.files, input.onProgress);
+  const uploaded = await uploadAll(uid, input.files, input.onProgress, input.audios);
   try {
     const data = await apiFetch<{ update: UpdateRow }>(`${base(taskId)}/updates`, {
       method: "POST",

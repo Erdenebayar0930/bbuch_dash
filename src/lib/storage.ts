@@ -3,9 +3,11 @@
 import { deleteObject, ref } from "firebase/storage";
 
 import {
+  MAX_POST_AUDIO_BYTES,
   MAX_POST_FILE_BYTES,
   MAX_POST_IMAGE_BYTES,
   MAX_POST_VIDEO_BYTES,
+  POST_AUDIO_TYPES,
   POST_FILE_TYPES,
 } from "@/data/postOptions";
 
@@ -286,7 +288,7 @@ export async function deleteGuardPointImage(path: string): Promise<void> {
 // ---------------------------------------------------------------------------
 
 export type UploadedPostMedia = UploadedImage & {
-  kind: "image" | "video" | "file";
+  kind: "image" | "video" | "audio" | "file";
   name?: string;
   size?: number;
 };
@@ -301,11 +303,16 @@ export async function uploadPostMedia(
     ? "video"
     : file.type.startsWith("image/")
       ? "image"
-      : POST_FILE_TYPES.includes(file.type)
-        ? "file"
-        : null;
+      : POST_AUDIO_TYPES.includes(file.type)
+        ? "audio"
+        : POST_FILE_TYPES.includes(file.type)
+          ? "file"
+          : null;
 
-  if (!kind) throw new Error("Зураг, видео эсвэл PDF/Word/Excel/PowerPoint файл оруулна уу.");
+  if (!kind) throw new Error("Зураг, видео, MP3 эсвэл PDF/Word/Excel/PowerPoint файл оруулна уу.");
+  if (kind === "audio" && file.size > MAX_POST_AUDIO_BYTES) {
+    throw new Error("MP3-ийн хэмжээ 200MB-аас хэтэрч болохгүй.");
+  }
   if (kind === "file" && file.size > MAX_POST_FILE_BYTES) {
     throw new Error("Файлын хэмжээ 25MB-аас хэтэрч болохгүй.");
   }
@@ -317,7 +324,9 @@ export async function uploadPostMedia(
   }
 
   const uploaded = await uploadToServer("posts", file, { onProgress });
-  return kind === "file" ? { kind, ...uploaded, name: file.name, size: file.size } : { kind, ...uploaded };
+  return kind === "file" || kind === "audio"
+    ? { kind, ...uploaded, name: file.name, size: file.size }
+    : { kind, ...uploaded };
 }
 
 export async function deletePostMedia(path: string): Promise<void> {

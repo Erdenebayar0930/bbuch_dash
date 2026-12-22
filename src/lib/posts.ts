@@ -1,19 +1,27 @@
 "use client";
 
-import type { PostBoard, PostTag } from "@/data/postOptions";
+import { mediaPaths, type PostBoard, type PostTag } from "@/data/postOptions";
 
 export type { PostTag };
 
 import { apiFetch } from "./apiClient";
 
-/** `file` — хавсралт баримт (PDF, Word, Excel); `name`, `size` нь түүнд л байна */
+/**
+ * `file` — хавсралт баримт (PDF, Word, Excel); `audio` — MP3. `name`, `size`
+ * нь тэр хоёрт л байна (аудиогийн `name` нь хэрэглэгчийн өгсөн нэр).
+ * `cover` — аудиогийн нүүр зураг (заавал биш).
+ */
 export type PostMedia = {
-  kind: "image" | "video" | "file";
+  kind: "image" | "video" | "audio" | "file";
   url: string;
   path: string;
   name?: string;
   size?: number;
+  cover?: { url: string; path: string };
 };
+
+/** Шинээр оруулах аудио — MP3, нэр, нүүр зураг */
+export type AudioUpload = { file: File; title: string; cover: File | null };
 
 export type Post = {
   id: string;
@@ -63,6 +71,8 @@ export type PostInput = {
   /** Засварт үлдээх хуучин файлууд */
   keep: PostMedia[];
   files: File[];
+  /** Шинээр оруулах аудио (MP3) — нэр, нүүр зурагтай */
+  audios?: AudioUpload[];
   /** Байршуулалтын нийт явц 0–1 */
   onProgress?: (fraction: number) => void;
 };
@@ -143,20 +153,40 @@ export async function savePostApprovers(uids: string[]): Promise<string[]> {
 }
 
 /** Файлуудыг дараалан байршуулж, нийт явцыг (байтаар жинлэж) мэдээлнэ. */
-export async function uploadAll(uid: string, files: File[], onProgress?: (fraction: number) => void) {
+export async function uploadAll(
+  uid: string,
+  files: File[],
+  onProgress?: (fraction: number) => void,
+  audios: AudioUpload[] = []
+) {
   const { uploadPostMedia } = await import("./storage");
-  const total = files.reduce((sum, file) => sum + file.size, 0) || 1;
+  const total =
+    [...files, ...audios.flatMap((item) => (item.cover ? [item.file, item.cover] : [item.file]))].reduce(
+      (sum, file) => sum + file.size,
+      0
+    ) || 1;
   let done = 0;
   const uploaded: PostMedia[] = [];
 
+  const upload = async (file: File) => {
+    const result = await uploadPostMedia(uid, file, (fraction) =>
+      onProgress?.((done + fraction * file.size) / total)
+    );
+    done += file.size;
+    return result;
+  };
+
   try {
-    for (const file of files) {
-      uploaded.push(
-        await uploadPostMedia(uid, file, (fraction) =>
-          onProgress?.((done + fraction * file.size) / total)
-        )
-      );
-      done += file.size;
+    for (const file of files) uploaded.push(await upload(file));
+
+    for (const audio of audios) {
+      // Эхлээд жагсаалтад нэмнэ — зураг унавал аудио нь ч цэвэрлэгдэнэ
+      const item: PostMedia = { ...(await upload(audio.file)), name: audio.title };
+      uploaded.push(item);
+      if (audio.cover) {
+        const { url, path } = await upload(audio.cover);
+        item.cover = { url, path };
+      }
     }
     return uploaded;
   } catch (error) {
@@ -168,12 +198,12 @@ export async function uploadAll(uid: string, files: File[], onProgress?: (fracti
 export async function removeFiles(media: PostMedia[]) {
   if (media.length === 0) return;
   const { deletePostMedia } = await import("./storage");
-  await Promise.all(media.map((item) => deletePostMedia(item.path)));
+  await Promise.all(media.flatMap(mediaPaths).map((path) => deletePostMedia(path)));
 }
 
 /** Нийтлэл үүсгэнэ — хадгалагдаагүй бол байршуулсан файлуудыг буцааж устгана. */
 export async function createPost(uid: string, board: PostBoard, input: PostInput): Promise<Post> {
-  const uploaded = await uploadAll(uid, input.files, input.onProgress);
+  const uploaded = await uploadAll(uid, input.files, input.onProgress, input.audios);
 
   try {
     const data = await apiFetch<{ post: PostRow }>(`/api/posts?board=${board}`, {
@@ -195,7 +225,7 @@ export async function createPost(uid: string, board: PostBoard, input: PostInput
 
 /** Нийтлэлийг засна. Хадгалагдсаны дараа хасагдсан хуучин файлуудыг цэвэрлэнэ. */
 export async function updatePost(uid: string, post: Post, input: PostInput): Promise<Post> {
-  const uploaded = await uploadAll(uid, input.files, input.onProgress);
+  const uploaded = await uploadAll(uid, input.files, input.onProgress, input.audios);
 
   try {
     const data = await apiFetch<{ post: PostRow }>(`/api/posts/${post.id}`, {

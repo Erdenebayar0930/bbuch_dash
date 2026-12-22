@@ -564,7 +564,14 @@ export const taskUpdates = pgTable(
     }),
     body: bodyText("body"),
     media: jsonCol<
-      { kind: "image" | "video" | "file"; url: string; path: string; name?: string; size?: number }[]
+      {
+        kind: "image" | "video" | "audio" | "file";
+        url: string;
+        path: string;
+        name?: string;
+        size?: number;
+        cover?: { url: string; path: string };
+      }[]
     >("media")
       .notNull()
       .default([]),
@@ -1453,9 +1460,16 @@ export const posts = pgTable(
     }),
     body: bodyText("body"),
     /** Storage дахь файлууд — `posts/{uid}/` хавтаст */
-    /** `file` — PDF/Word/Excel хавсралт; `name`, `size` нь зөвхөн түүнд */
+    /** `file` — PDF/Word/Excel хавсралт, `audio` — MP3 (`cover` нь нүүр зураг); `name`, `size` нь зөвхөн тэдэнд */
     media: jsonCol<
-      { kind: "image" | "video" | "file"; url: string; path: string; name?: string; size?: number }[]
+      {
+        kind: "image" | "video" | "audio" | "file";
+        url: string;
+        path: string;
+        name?: string;
+        size?: number;
+        cover?: { url: string; path: string };
+      }[]
     >("media")
       .notNull()
       .$defaultFn(() => []),
