@@ -161,6 +161,8 @@ export const users = pgTable(
     canNotify: boolean("can_notify").notNull().default(false),
     /** Эд хөрөнгийн Кодчилол (Байршил, Төрөл, Нэр, үсэг) удирдах эрх — админ олгоно */
     canCode: boolean("can_code").notNull().default(false),
+    /** Үгийн үйлчлэлд (Үгийн цаг, Гарын авлага) нийтлэл оруулах эрх — админ олгоно */
+    canWordPost: boolean("can_word_post").notNull().default(false),
     /** super | admin | user */
     role: varchar("role", { length: 32 }).notNull().default("user"),
     /** active | pending | blocked */

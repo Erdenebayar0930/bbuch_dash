@@ -41,6 +41,15 @@ export const canManageCoding = (
 ): boolean => isAdminRole(role) || !!canCode;
 
 /**
+ * Үгийн үйлчлэлд (Үгийн цаг, аймгуудын Гарын авлага) нийтлэл оруулах эрх —
+ * админ/супер үргэлж, бусад хэрэглэгч зөвхөн админаас `canWordPost` эрх авсан бол.
+ */
+export const canPostWord = (
+  role?: string | null,
+  canWordPost?: boolean | null
+): boolean => isAdminRole(role) || !!canWordPost;
+
+/**
  * Халамж бүртгэх (өрх нэмэх/засах, халамж бүртгэх) эрх — админ, эсвэл
  * Халамжийн хэсгийг үзэх аймгийн гишүүн бүр. Устгах нь админд хэвээр.
  */

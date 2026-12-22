@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { RefreshCw, UserCog } from "lucide-react";
+import { Plus, RefreshCw, UserCog } from "lucide-react";
 
 import { useUser } from "@/app/(auth)/UserProvider";
 import ImageViewer from "@/components/common/ImageViewer";
@@ -12,11 +12,12 @@ import PostComposer from "@/components/posts/PostComposer";
 import {
   TAGGABLE_BOARDS,
   VIDEO_COMPRESS_BOARDS,
+  WORD_BOARDS,
   boardAimag,
   postDateKey,
   type PostBoard,
 } from "@/data/postOptions";
-import { isAdminRole } from "@/lib/permissions";
+import { canPostWord, isAdminRole } from "@/lib/permissions";
 import {
   createPost,
   deletePost,
@@ -51,6 +52,13 @@ export default function PostFeed({ board = "home" }: { board?: PostBoard }) {
   const compressVideos = VIDEO_COMPRESS_BOARDS.has(board);
   /** Самбарын аймаг — тэр аймгийн гишүүд Word/Excel нэмнэ */
   const boardAimagKey = boardAimag(board);
+  /**
+   * Үгийн үйлчлэлийн самбарт зөвхөн эрх авсан хүн нийтэлнэ, бичих хэсэг нь
+   * «Мэдээлэл оруулах» товчны ард нуугдана — нийтлэлүүд дэлгэцийн дээд хэсэгт гарна.
+   */
+  const wordBoard = WORD_BOARDS.has(board);
+  const canCompose = !wordBoard || canPostWord(user?.role, user?.can_word_post);
+  const [composerOpen, setComposerOpen] = useState(!wordBoard);
 
   const [items, setItems] = useState<Post[]>([]);
   const [queue, setQueue] = useState<Post[]>([]);
@@ -119,6 +127,7 @@ export default function PostFeed({ board = "home" }: { board?: PostBoard }) {
   const publish = async (input: PostInput) => {
     if (!user?.uid) throw new Error("Нэвтэрсэн байх шаардлагатай.");
     place(await createPost(user.uid, board, input));
+    if (wordBoard) setComposerOpen(false);
     return true;
   };
 
@@ -186,17 +195,20 @@ export default function PostFeed({ board = "home" }: { board?: PostBoard }) {
 
   return (
     <section className="flex w-full flex-col gap-4">
-      <div className="surface mx-auto flex w-full max-w-3xl gap-3 p-4">
-        <PostAvatar name={authorName} photoUrl={user?.photoURL} />
-        <div className="min-w-0 flex-1">
-          <PostComposer
-            tagging={tagging}
-            compressVideos={compressVideos}
-            submitLabel="Нийтлэх"
-            onSubmit={publish}
-          />
+      {canCompose && composerOpen && (
+        <div className="surface mx-auto flex w-full max-w-3xl gap-3 p-4">
+          <PostAvatar name={authorName} photoUrl={user?.photoURL} />
+          <div className="min-w-0 flex-1">
+            <PostComposer
+              tagging={tagging}
+              compressVideos={compressVideos}
+              submitLabel="Нийтлэх"
+              onSubmit={publish}
+              onCancel={wordBoard ? () => setComposerOpen(false) : undefined}
+            />
+          </div>
         </div>
-      </div>
+      )}
 
       {queue.length > 0 && (
         <div className="flex flex-col gap-3">
@@ -212,6 +224,16 @@ export default function PostFeed({ board = "home" }: { board?: PostBoard }) {
       <div className="flex items-center justify-between">
         <p className="text-theme-sm font-medium text-gray-500 dark:text-gray-400">Нийтлэлүүд</p>
         <div className="flex items-center gap-1">
+          {canCompose && !composerOpen && (
+            <button
+              type="button"
+              onClick={() => setComposerOpen(true)}
+              className="mr-1 inline-flex h-9 items-center gap-2 rounded-lg bg-accent-600 px-4 text-theme-sm font-medium text-white transition-colors hover:bg-accent-700"
+            >
+              <Plus className="h-4 w-4" strokeWidth={2} />
+              Мэдээлэл оруулах
+            </button>
+          )}
           {isAdmin && (
             <button
               type="button"
@@ -245,7 +267,9 @@ export default function PostFeed({ board = "home" }: { board?: PostBoard }) {
 
       {!loading && !error && items.length === 0 && (
         <p className="surface px-4 py-10 text-center text-theme-sm text-gray-400">
-          Одоогоор нийтлэл алга. Эхний нийтлэлээ дээрх хэсэгт бичээрэй.
+          {wordBoard
+            ? "Одоогоор мэдээлэл алга."
+            : "Одоогоор нийтлэл алга. Эхний нийтлэлээ дээрх хэсэгт бичээрэй."}
         </p>
       )}
 

@@ -135,6 +135,7 @@ async function getDevCaller(): Promise<Caller> {
     callings: [],
     canNotify: true,
     canCode: true,
+    canWordPost: true,
   } as unknown as UserRow;
 
   return { uid: DEV_ADMIN.uid, email: DEV_ADMIN.email, user };

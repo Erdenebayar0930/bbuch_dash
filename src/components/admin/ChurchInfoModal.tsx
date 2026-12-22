@@ -1,12 +1,18 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Bell, BellOff, Hash, Plus, X } from "lucide-react";
+import { Bell, BellOff, BookMarked, Hash, Plus, X } from "lucide-react";
 
 import Checkbox from "@/components/form/input/Checkbox";
 import { Modal } from "@/components/ui/modal";
 import { aimags as aimagOptions } from "@/data/profileOptions";
-import { setUserCanCode, setUserCanNotify, setUserChurchInfo, type AppUser } from "@/lib/users";
+import {
+  setUserCanCode,
+  setUserCanNotify,
+  setUserCanWordPost,
+  setUserChurchInfo,
+  type AppUser,
+} from "@/lib/users";
 
 const MAX_CALLINGS = 5;
 
@@ -15,7 +21,13 @@ type ChurchInfoModalProps = {
   onClose: () => void;
   onSaved: (
     uid: string,
-    patch: { aimags: string[]; callings: string[]; can_notify: boolean; can_code: boolean }
+    patch: {
+      aimags: string[];
+      callings: string[];
+      can_notify: boolean;
+      can_code: boolean;
+      can_word_post: boolean;
+    }
   ) => void;
 };
 
@@ -29,6 +41,7 @@ export default function ChurchInfoModal({
   const [callings, setCallings] = useState<string[]>([]);
   const [canNotify, setCanNotify] = useState(false);
   const [canCode, setCanCode] = useState(false);
+  const [canWordPost, setCanWordPost] = useState(false);
   const [draft, setDraft] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -39,6 +52,7 @@ export default function ChurchInfoModal({
       setCallings(user.callings);
       setCanNotify(user.can_notify);
       setCanCode(user.can_code);
+      setCanWordPost(user.can_word_post);
       setDraft("");
       setError("");
     }
@@ -82,8 +96,17 @@ export default function ChurchInfoModal({
           ? setUserCanNotify(user.uid, canNotify)
           : Promise.resolve(),
         canCode !== user.can_code ? setUserCanCode(user.uid, canCode) : Promise.resolve(),
+        canWordPost !== user.can_word_post
+          ? setUserCanWordPost(user.uid, canWordPost)
+          : Promise.resolve(),
       ]);
-      onSaved(user.uid, { aimags, callings, can_notify: canNotify, can_code: canCode });
+      onSaved(user.uid, {
+        aimags,
+        callings,
+        can_notify: canNotify,
+        can_code: canCode,
+        can_word_post: canWordPost,
+      });
       onClose();
     } catch (err) {
       console.error("Чуулганы мэдээлэл хадгалахад алдаа гарлаа:", err);
@@ -262,6 +285,53 @@ export default function ChurchInfoModal({
           <span
             className={`inline-block h-5 w-5 rounded-full bg-white shadow transition-transform ${
               canCode ? "translate-x-5" : "translate-x-0.5"
+            }`}
+          />
+        </button>
+      </div>
+
+      {/* Үгийн үйлчлэлд (Үгийн цаг, Гарын авлага) нийтлэл оруулах эрх */}
+      <div className="mt-3 flex items-center gap-3 rounded-lg border border-gray-200 p-3 dark:border-white/10">
+        <span
+          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
+            canWordPost
+              ? "bg-success-50 text-success-600 dark:bg-success-500/15 dark:text-success-400"
+              : "bg-gray-100 text-gray-400 dark:bg-white/10 dark:text-gray-500"
+          }`}
+        >
+          <BookMarked className="h-4 w-4" strokeWidth={1.8} />
+        </span>
+
+        <div className="min-w-0 flex-1">
+          <p className="text-theme-sm font-medium text-gray-800 dark:text-white/90">
+            Үгийн үйлчлэлд нийтлэх эрх
+          </p>
+          <p className="text-theme-xs text-gray-500 dark:text-gray-400">
+            Үгийн цаг болон өөрийн аймгийн Гарын авлагад мэдээлэл оруулах
+          </p>
+        </div>
+
+        <span
+          className={`text-theme-xs font-semibold ${
+            canWordPost ? "text-success-600 dark:text-success-400" : "text-gray-400"
+          }`}
+        >
+          {canWordPost ? "Нээлттэй" : "Хаалттай"}
+        </span>
+
+        <button
+          type="button"
+          role="switch"
+          aria-checked={canWordPost}
+          aria-label={`Үгийн үйлчлэлд нийтлэх эрх: ${canWordPost ? "нээлттэй" : "хаалттай"}`}
+          onClick={() => setCanWordPost((prev) => !prev)}
+          className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus:outline-hidden focus-visible:ring-3 focus-visible:ring-accent-500/30 ${
+            canWordPost ? "bg-success-500" : "bg-gray-300 dark:bg-white/20"
+          }`}
+        >
+          <span
+            className={`inline-block h-5 w-5 rounded-full bg-white shadow transition-transform ${
+              canWordPost ? "translate-x-5" : "translate-x-0.5"
             }`}
           />
         </button>

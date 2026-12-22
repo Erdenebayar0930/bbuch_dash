@@ -304,6 +304,15 @@ export async function PATCH(
       patch.canCode = body.canCode;
     }
 
+    if (body.canWordPost !== undefined) {
+      if (typeof body.canWordPost !== "boolean") {
+        return badRequest("canWordPost нь true/false байна.");
+      }
+
+      checks.push(canAssignGroups(actor, target));
+      patch.canWordPost = body.canWordPost;
+    }
+
     if (Object.keys(patch).length === 1) {
       return badRequest("Өөрчлөх талбар заагаагүй байна.");
     }

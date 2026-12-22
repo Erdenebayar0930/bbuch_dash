@@ -115,9 +115,20 @@ export function formatPostPeriod(period: string): string {
  */
 export const POST_BOARDS = {
   home: { url: "/", label: "Нүүр" },
-  // Үгийн үйлчлэлийн табууд — он сартай бичлэг (@see app/(dashboard)/word-ministry)
+  // Үгийн үйлчлэл (@see app/(dashboard)/word-ministry): «Үгийн цаг» — он сартай
+  // бичлэг; «Гарын авлагын лайв» — аймаг бүрийн гарын авлага, нийтлэл бүр нэг
+  // хичээл (олон бичлэг + эх Word/PDF). `aimag` — зөвхөн тэр аймгийн гишүүд
+  // харж, Word-ыг засна (@see RESTRICTED_BOARDS, boardAimag).
   "word-hour": { url: "/word-ministry", label: "Үгийн цаг" },
-  "handbook-live": { url: "/word-ministry", label: "Гарын авлагын лайв" },
+  "handbook-guard": { url: "/word-ministry", label: "Гарын авлага: Харуулын аймаг", aimag: "guard" },
+  "handbook-praise": { url: "/word-ministry", label: "Гарын авлага: Магтаалын аймаг", aimag: "praise" },
+  "handbook-supply": { url: "/word-ministry", label: "Гарын авлага: Хангамжийн аймаг", aimag: "supply" },
+  "handbook-commission": {
+    url: "/word-ministry",
+    label: "Гарын авлага: Агуу захирамжийн аймаг",
+    aimag: "commission",
+  },
+  "handbook-service": { url: "/word-ministry", label: "Гарын авлага: Туслах үйлчлэх аймаг", aimag: "service" },
   tithe: { url: "/finance/allocation", label: "1/10 ба өргөлийн талаар" },
   land: { url: "/finance/land-tithe", label: "Газрын 1/10-ийн талаар" },
   "tithe-giving": { url: "/finance/allocation", label: "1/10 ба өргөл: Өргөж буй байдал" },
@@ -169,14 +180,31 @@ export const RESTRICTED_BOARDS: Partial<Record<PostBoard, string>> = {
   "dut-commands": "dut",
   "dut-research": "dut",
   "dut-battles": "dut",
+  "handbook-guard": "guard",
+  "handbook-praise": "praise",
+  "handbook-supply": "supply",
+  "handbook-commission": "commission",
+  "handbook-service": "service",
 };
+
+/** Аймгуудын гарын авлагын самбар — Үгийн үйлчлэл → Гарын авлагын лайв табын дэд табууд */
+export const HANDBOOK_BOARDS = [
+  "handbook-guard",
+  "handbook-praise",
+  "handbook-supply",
+  "handbook-commission",
+  "handbook-service",
+] as const satisfies readonly PostBoard[];
 
 /**
  * Самбар аль аймгийнх вэ (profileOptions.aimags түлхүүр) — хуудасны замаас:
  * `/aimag/<түлхүүр>/…`, `/dut…`, `/tahilt…`. Нүүр, Санхүүгийн самбар аймаггүй (null).
  */
 export function boardAimag(board: PostBoard): string | null {
-  const url = POST_BOARDS[board].url;
+  const entry = POST_BOARDS[board];
+  // Замаас үл хамааран аймаг нь шууд заагдсан самбар (аймгуудын гарын авлага)
+  if ("aimag" in entry) return entry.aimag;
+  const url = entry.url;
   const match = /^\/aimag\/([a-z]+)/.exec(url);
   if (match) return match[1];
   if (url.startsWith("/dut")) return "dut";
@@ -205,8 +233,15 @@ export const TAGGABLE_BOARDS: ReadonlySet<PostBoard> = new Set<PostBoard>(["prai
  */
 export const VIDEO_COMPRESS_BOARDS: ReadonlySet<PostBoard> = new Set<PostBoard>([
   "word-hour",
-  "handbook-live",
+  ...HANDBOOK_BOARDS,
 ]);
+
+/**
+ * Үгийн үйлчлэлийн самбарууд — зөвхөн админ эсвэл админаас «Үгийн үйлчлэлд
+ * нийтлэх эрх» (`canWordPost`) авсан хүн нийтлэл оруулна; бусад нь зөвхөн үзнэ.
+ * Нийтлэл бичих хэсэг нь «Мэдээлэл оруулах» товчны ард нуугдана.
+ */
+export const WORD_BOARDS: ReadonlySet<PostBoard> = VIDEO_COMPRESS_BOARDS;
 
 /** Цохсон нэр — `uid` нь системийн гишүүн бол, гараар бичсэн нэр бол null */
 export type PostTag = { uid: string | null; name: string };

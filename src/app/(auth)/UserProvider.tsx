@@ -29,6 +29,8 @@ type UserType = {
   can_notify?: boolean;
   /** Админ бус ч эд хөрөнгийн Кодчилол удирдах эрх авсан эсэх */
   can_code?: boolean;
+  /** Үгийн үйлчлэлд нийтлэл оруулах эрх авсан эсэх */
+  can_word_post?: boolean;
 };
 
 type UserContextType = {

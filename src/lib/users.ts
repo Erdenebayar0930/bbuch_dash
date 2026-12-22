@@ -70,6 +70,8 @@ export type AppUser = {
   can_notify: boolean;
   /** Эд хөрөнгийн Кодчилол удирдах эрх */
   can_code: boolean;
+  /** Үгийн үйлчлэлд нийтлэл оруулах эрх */
+  can_word_post: boolean;
   createdAt: Date | null;
 };
 
@@ -111,6 +113,7 @@ export type UserRow = {
   status: string;
   canNotify: boolean | null;
   canCode?: boolean | null;
+  canWordPost?: boolean | null;
   createdAt: string | null;
 };
 
@@ -153,6 +156,7 @@ export function toAppUser(row: UserRow): AppUser {
     status: (row.status ?? "active") as UserStatus,
     can_notify: row.canNotify ?? false,
     can_code: row.canCode ?? false,
+    can_word_post: row.canWordPost ?? false,
     createdAt: row.createdAt ? new Date(row.createdAt) : null,
   };
 }
@@ -402,6 +406,11 @@ export async function setUserCanNotify(uid: string, canNotify: boolean) {
 /** Эд хөрөнгийн Кодчилол удирдах эрхийг олгох / хаах (админ). */
 export async function setUserCanCode(uid: string, canCode: boolean) {
   await apiFetch(`/api/users/${uid}`, { method: "PATCH", body: { canCode } });
+}
+
+/** Үгийн үйлчлэлд нийтлэл оруулах эрхийг олгох / хаах (админ). */
+export async function setUserCanWordPost(uid: string, canWordPost: boolean) {
+  await apiFetch(`/api/users/${uid}`, { method: "PATCH", body: { canWordPost } });
 }
 
 /**

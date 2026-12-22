@@ -255,6 +255,7 @@ export default function UserReportView() {
               ["Албан тушаал", dash(user.position)],
               ["Мэдэгдэл илгээх эрх", user.can_notify ? "Тийм" : "Үгүй"],
               ["Кодчилол удирдах эрх", user.can_code ? "Тийм" : "Үгүй"],
+              ["Үгийн үйлчлэлд нийтлэх эрх", user.can_word_post ? "Тийм" : "Үгүй"],
             ]}
           />
         </Section>

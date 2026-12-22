@@ -1,8 +1,16 @@
 import { and, desc, eq, lt, ne, or } from "drizzle-orm";
 import { NextResponse } from "next/server";
 
-import { badRequest, isAdminRole, requireActiveUser, requireAimag, serverError } from "@/lib/api/auth";
-import { NO_REVIEW_BOARDS, RESTRICTED_BOARDS, TAGGABLE_BOARDS, isPostBoard, type PostBoard } from "@/data/postOptions";
+import { badRequest, forbidden, isAdminRole, requireActiveUser, requireAimag, serverError } from "@/lib/api/auth";
+import {
+  NO_REVIEW_BOARDS,
+  RESTRICTED_BOARDS,
+  TAGGABLE_BOARDS,
+  WORD_BOARDS,
+  isPostBoard,
+  type PostBoard,
+} from "@/data/postOptions";
+import { canPostWord } from "@/lib/permissions";
 import { periodDate, postColumns, readPost, readPostRow } from "@/lib/api/postInput";
 import { canApprovePosts, notifyPostApprovers, readPostApprovers } from "@/lib/api/postReview";
 import { db } from "@/lib/db";
@@ -110,6 +118,11 @@ export async function POST(request: NextRequest) {
   const { caller } = result;
   const board = readBoard(request);
   if (!board) return badRequest("board буруу байна.");
+
+  // Үгийн үйлчлэлд зөвхөн админ эсвэл админаас эрх авсан хүн нийтэлнэ
+  if (WORD_BOARDS.has(board) && !canPostWord(caller.user?.role, caller.user?.canWordPost)) {
+    return forbidden("Үгийн үйлчлэлд нийтлэх эрхгүй байна. Админаас эрх авна уу.");
+  }
 
   try {
     const parsed = readPost(await request.json().catch(() => ({})), caller.uid, [], TAGGABLE_BOARDS.has(board));

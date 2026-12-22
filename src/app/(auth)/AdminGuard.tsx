@@ -53,6 +53,7 @@ const loadProfile: () => Promise<AppUser | null> = DEV_AUTH_BYPASS
           callings: [],
           can_notify: true,
           can_code: true,
+          can_word_post: true,
         } as unknown as AppUser;
       })
   : getCurrentUser;
@@ -179,6 +180,7 @@ export default function AdminGuard({ children, requireAdmin = false }: Props) {
       aimags: profile.aimags,
       can_notify: profile.can_notify,
       can_code: profile.can_code,
+      can_word_post: profile.can_word_post,
     };
 
     // Өөрчлөгдөөгүй бол дэмий рендер хийхгүй. Өөрчлөгдсөн бол эрх нь шууд
