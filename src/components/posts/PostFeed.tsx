@@ -59,6 +59,8 @@ export default function PostFeed({ board = "home" }: { board?: PostBoard }) {
   const wordBoard = WORD_BOARDS.has(board);
   const canCompose = !wordBoard || canPostWord(user?.role, user?.can_word_post);
   const [composerOpen, setComposerOpen] = useState(!wordBoard);
+  /** Үгийн үйлчлэлд YouTube-ийн жагсаалт шиг мөр мөрөөр, бичсэн хүнгүй */
+  const listClass = wordBoard ? "mx-auto flex w-full max-w-5xl flex-col gap-3" : GRID;
 
   const [items, setItems] = useState<Post[]>([]);
   const [queue, setQueue] = useState<Post[]>([]);
@@ -185,6 +187,7 @@ export default function PostFeed({ board = "home" }: { board?: PostBoard }) {
         onReject={canApprove ? (note) => reject(post, note) : undefined}
         canAttachDocs={own || isAdmin || (!!boardAimagKey && (user?.aimags ?? []).includes(boardAimagKey))}
         onChanged={place}
+        layout={wordBoard ? "list" : "card"}
       />
     );
   };
@@ -217,7 +220,7 @@ export default function PostFeed({ board = "home" }: { board?: PostBoard }) {
               ? `Зөвшөөрөл хүлээж буй${pendingCount ? ` (${pendingCount})` : ""}`
               : "Таны зөвшөөрөгдөөгүй нийтлэл"}
           </p>
-          <div className={GRID}>{queue.map(renderPost)}</div>
+          <div className={listClass}>{queue.map(renderPost)}</div>
         </div>
       )}
 
@@ -273,7 +276,7 @@ export default function PostFeed({ board = "home" }: { board?: PostBoard }) {
         </p>
       )}
 
-      {items.length > 0 && <div className={GRID}>{items.map(renderPost)}</div>}
+      {items.length > 0 && <div className={listClass}>{items.map(renderPost)}</div>}
 
       {hasMore && (
         <button

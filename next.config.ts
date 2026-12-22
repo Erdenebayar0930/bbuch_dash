@@ -162,14 +162,15 @@ const csp = [
   `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""} https://www.gstatic.com https://apis.google.com`,
   // Tailwind-ийн runtime style болон Next-ийн inline critical CSS
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https://*.googleapis.com https://*.gstatic.com https://tile.openstreetmap.org https://*.tile.openstreetmap.org",
+  // i.ytimg.com — Үгийн үйлчлэлийн жагсаалт дахь YouTube бичлэгийн нүүр зураг
+  "img-src 'self' data: blob: https://*.googleapis.com https://*.gstatic.com https://tile.openstreetmap.org https://*.tile.openstreetmap.org https://i.ytimg.com",
   "font-src 'self' data:",
   // Дев дээр HMR нь ws:// ашиглана
   // ⚠ OSM хавтан энд ЗААВАЛ байна: next-pwa-гийн "cross-origin" дүрэм нь гадны
   // бүх хүсэлтийг service worker дотор fetch()-ээр дахин илгээдэг бөгөөд
   // worker-ийн fetch нь img-src биш connect-src-д захирагдана. Үгүй бол SW
   // суусан төхөөрөмж (ялангуяа утас/PWA) дээр газрын зураг хоосон саарал болно.
-  `connect-src 'self'${isDev ? " ws: http://localhost:*" : ""} https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.firebaseapp.com https://tile.openstreetmap.org https://*.tile.openstreetmap.org`,
+  `connect-src 'self'${isDev ? " ws: http://localhost:*" : ""} https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.firebaseapp.com https://tile.openstreetmap.org https://*.tile.openstreetmap.org https://i.ytimg.com`,
   // Нүүр хуудасны нийтлэл дэх YouTube/Facebook видео (@see data/postOptions.ts)
   "frame-src 'self' https://*.firebaseapp.com https://www.youtube-nocookie.com https://www.facebook.com",
   // Service worker + видео шахалтын worker
